@@ -1,3 +1,7 @@
+12.5.2026 12:35 AM
+- Dragging files and folders now always shows what you are dragging. A copy of the icon follows your pointer above every window, so it no longer disappears behind another window or gets cut off at the edge of the folder window while you move it to the Desktop or another folder. The original stays dimmed in place, and dragging several items shows a small number next to the pointer.
+- Press Esc during a drag to cancel it. The drag also works when you move over an app's page, and it ends cleanly if you let go outside the window.
+
 11.25.2026 6:19 PM
 - Settings is easier to get around. New pages: Lock screen (password, backup passwords, auto-lock, lock key), Widgets (one tab for the desktop, one for the lock screen) and Storage & backup (storage limit, Recycle Bin timer, opening speed, biggest items, other saved data, export and import).
 - System now holds multitasking, keyboard shortcuts, About and Delete everything. User is now just your profile.

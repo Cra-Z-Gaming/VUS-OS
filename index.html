@@ -194,7 +194,7 @@ input,select,button{font-family:var(--font)}
 .fx{flex:1;overflow:auto;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,var(--cw,80px));grid-auto-rows:var(--rh,92px);gap:2px;align-content:start;position:relative}
 .fx{position:relative}
 .marq{position:absolute;border:1px solid var(--ac);background:color-mix(in srgb,var(--ac) 30%,transparent);pointer-events:none;z-index:5}
-.icon.dragging{pointer-events:none;opacity:.65;z-index:5}
+.icon.dragging{pointer-events:none;opacity:.4}.dragghost{box-shadow:0 4px 14px rgba(0,0,0,.45);opacity:.9}.dragcount{position:fixed;left:0;top:0;z-index:2147483200;pointer-events:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--ac,#0078d7);color:#fff;font:600 12px/22px system-ui,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.5)}
 .icon.lnk .gl{position:relative}.icon.lnk .gl::after{content:"↗";position:absolute;left:0;bottom:0;width:14px;height:14px;background:#fff;color:#0078d7;border:1px solid #0078d7;border-radius:2px;font-size:10px;line-height:13px;text-align:center}
 .icon.row.lnk .gl::after{width:9px;height:9px;font-size:7px;line-height:8px}
 .icon.cut{opacity:.5}
@@ -371,7 +371,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 // ===================== CONFIG =====================
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
-const OS_VERSION = "11.25.2026 6:19 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.5.2026 12:35 AM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -1230,11 +1230,37 @@ function dropOnDesktop(group, dx, dy) {
   });
   save("pos", pos); renderIcons();
 }
+function dragGhost(group) { // a copy of the dragged icons that follows the pointer above every window, so you always see what you are dragging (the real icons stay put, dimmed; a window would clip or cover them)
+  const shield = document.createElement("div"), layer = document.createElement("div"); // the shield covers the page so an app's iframe can't swallow the movement
+  shield.style.cssText = "position:fixed;inset:0;z-index:2147483000;user-select:none;cursor:default";
+  layer.style.cssText = "position:fixed;inset:0;z-index:2147483100;pointer-events:none";
+  const items = group.slice(0, 40).map(i => {
+    const r = i.getBoundingClientRect(), c = i.cloneNode(true), l = i.querySelector(".lbl"), cl = c.querySelector(".lbl");
+    c.classList.remove("dragging", "cut"); c.classList.add("dragghost");
+    c.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;pointer-events:none`;
+    if (l && cl) { const s = getComputedStyle(l); cl.style.color = s.color; cl.style.textShadow = s.textShadow; } // the label keeps its colour outside the window
+    layer.appendChild(c); return c;
+  });
+  let badge = null; if (group.length > 1) { badge = document.createElement("div"); badge.className = "dragcount"; badge.textContent = group.length; layer.appendChild(badge); }
+  document.body.append(shield, layer);
+  return {
+    move(dx, dy, ev) { items.forEach(c => { c.style.transform = `translate(${dx}px,${dy}px)`; }); if (badge) badge.style.transform = `translate(${ev.clientX + 14}px,${ev.clientY + 14}px)`; },
+    remove() { shield.remove(); layer.remove(); }
+  };
+}
 function dragIcons(el, e) { // left-drag moves icons; clicking and right-clicking still work
   if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
   const box = el.parentNode, free = box.id === "icons", sx = e.clientX, sy = e.clientY;
-  let on = false, group = [];
+  let on = false, group = [], ghost = null;
+  const off = () => { document.removeEventListener("pointermove", mv); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", cancel); window.removeEventListener("keydown", esc, true); window.removeEventListener("dragstart", nope, true); };
+  const abort = () => { // Esc, or the button was let go where we didn't hear it: nothing moves
+    off(); if (ghost) { ghost.remove(); ghost = null; }
+    group.forEach(i => { i.classList.remove("dragging"); i.style.transform = ""; });
+    if (on) { marqMoved = true; setTimeout(() => marqMoved = false, 50); }
+  };
+  const esc = ev => { if (ev.key === "Escape") abort(); }, nope = ev => ev.preventDefault(), cancel = ev => { if (ev.pointerType !== "mouse") abort(); }; // a mouse "cancel" only means the browser tried a text or image drag, which nope blocks
   const mv = ev => {
+    if (ev.pointerType === "mouse" && ev.buttons === 0) return abort();
     const dx = ev.clientX - sx, dy = ev.clientY - sy;
     if (!on) {
       if (Math.hypot(dx, dy) < 6) return;
@@ -1242,11 +1268,12 @@ function dragIcons(el, e) { // left-drag moves icons; clicking and right-clickin
       if (!el.classList.contains("sel")) { clearSel(); el.classList.add("sel"); }
       group = selIcons().filter(i => i.parentNode === box);
       group.forEach(i => i.classList.add("dragging"));
+      ghost = dragGhost(group);
     }
-    group.forEach(i => { i.style.transform = `translate(${dx}px,${dy}px)`; });
+    ghost.move(dx, dy, ev);
   };
   const up = ev => {
-    document.removeEventListener("pointermove", mv); document.removeEventListener("pointerup", up);
+    off(); if (ghost) { ghost.remove(); ghost = null; } // take the copy and the shield away first so the drop spot can be found
     if (!on) return;
     marqMoved = true; setTimeout(() => marqMoved = false, 50); // the click that follows a drag must not clear the selection
     const dx = ev.clientX - sx, dy = ev.clientY - sy, hit = document.elementFromPoint(ev.clientX, ev.clientY);
@@ -1263,7 +1290,7 @@ function dragIcons(el, e) { // left-drag moves icons; clicking and right-clickin
     }
     if (free) dropOnDesktop(group, dx, dy);
   };
-  document.addEventListener("pointermove", mv); document.addEventListener("pointerup", up);
+  document.addEventListener("pointermove", mv); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", cancel); window.addEventListener("keydown", esc, true); window.addEventListener("dragstart", nope, true);
 }
 function marquee(box) { // blue drag-select rectangle on empty space
   box.addEventListener("pointerdown", e => {
