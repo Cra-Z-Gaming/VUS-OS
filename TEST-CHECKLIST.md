@@ -43,3 +43,12 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 
 ## 7. Reset and backup
 - [ ] Settings > Delete all / factory reset: no errors, Downloads and Documents come back once (no duplicates).
+
+## 8. New on 12.5.2026 (drag, .vexe, Terminal). Push index.html, upd.txt and apps/Terminal/terminal.js first
+- [ ] Open a folder window and drag a file onto the Desktop: a copy of the icon follows the pointer the whole way, above every window. Drag several selected files: a number shows next to the pointer. Press Esc during a drag: nothing moves.
+- [ ] Make a folder with an index.html (and a css and js next to it). Right-click it > Package as .vexe. Nothing is asked if the folder is fine. Add `<img src="nothere.png">` to the html and package again: you get a list and Package anyway / Cancel.
+- [ ] Right-click the .vexe > Run in OS: it runs and NO new folder appears next to it. Close the window, run again: still no folder.
+- [ ] Right-click the .vexe > Details shows start page, files, size, made time, "yes (signed)". Right-click > Unpack (to edit the files): a folder appears. Run file contents on that folder asks "Run this program safely?" (try Run in VM, then Run here, don't ask again).
+- [ ] A .vexe made before this update (no signature) asks "Run this program safely?" once.
+- [ ] Terminal: `package myfolder`, `details myfolder.vexe`, `unpack myfolder.vexe`, `run myfolder.vexe` (it asks where to run), Tab completes the names, `help` lists them.
+- [ ] A folder with 100+ files: packaging and running show a progress panel in the corner, Cancel works. While a .vexe runs, searching in Explorer does not list its files.

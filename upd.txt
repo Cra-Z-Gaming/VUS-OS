@@ -1,4 +1,24 @@
-12.5.2026 12:35 AM
+12.5.2026 8:56 PM
+- Fixed: while a .vexe was running, its files could show up when you searched in Explorer from This PC, and in the file list the Terminal sees. They no longer do.
+- TEST-CHECKLIST.md has a new section 8 with a short list of things to try for today's changes.
+
+12.5.2026 4:59 PM
+- Packaging a folder (right-click > Package as .vexe, or package in the Terminal) now checks it first. If a page, style or script asks for a file that is not in the folder, or uses code that often breaks once packaged (changing location.href, building links from location.href, importScripts), you see a short list and can choose Package anyway or Cancel. A folder with no problems is packaged without any question.
+
+12.5.2026 4:02 PM
+- New Terminal commands for .vexe programs: package <folder> (also vexe) packs a folder into a .vexe, unpack <file> turns one back into a folder to edit, details <file> shows what is inside, and run name.vexe starts it. They are in help, in the commands list, and they complete with Tab.
+- Right-click a .vexe > Details shows its start page, number of files, size, when it was made and whether this OS made it.
+- Big pictures, sounds and videos inside a .vexe were already read straight from the package without copying them into memory, so nothing changes there. If VUS-OS itself is opened from a file on your computer (not from a web address), a file over 30 MB inside a .vexe is left out and a message says so.
+
+12.5.2026 3:51 PM
+- Big .vexe packages now load with a progress panel in the corner (current file, a bar, and Cancel). Packaging a big folder shows the same panel, and Cancel works there too.
+- Limits for big packages: you are asked first above 200 MB, a package over 1.5 GB is refused, and a single file over 300 MB is left out (a message lists it). A .vexe can now hold up to 8000 files (it was 3000).
+- Gentle mode: if the tab closed or crashed while a .vexe was loading, the next one asks whether to load it in Gentle mode (slower, uses less memory). Big packages and computers with little memory use it automatically.
+
+12.5.2026 10:43 AM
+- New safety question: a .vexe that this OS didn't make, and a folder run with "Run file contents", now ask "Run this program safely?" first. Choose Run in VM (safe) to run it in a separate copy of the OS that can't see your real files, Run here anyway, or Run here, don't ask again (remembered for that program or folder). Cancel or Esc runs nothing.
+- A .vexe made in this OS is now signed, so your own packages run without asking. Packages made before this update are not signed: you are asked once, and can choose "don't ask again" (or right-click the folder > Package as .vexe again to make a signed one).
+- Running a .vexe in the OS no longer makes a folder. It runs straight from the .vexe, so nothing is copied into Files and nothing is left behind when you close it. To get the files and edit them, right-click the .vexe and choose Unpack (to edit the files); that is now the only thing that makes a folder. Edit your files there, then right-click the folder > Package as .vexe to make a new one.
 - Dragging files and folders now always shows what you are dragging. A copy of the icon follows your pointer above every window, so it no longer disappears behind another window or gets cut off at the edge of the folder window while you move it to the Desktop or another folder. The original stays dimmed in place, and dragging several items shows a small number next to the pointer.
 - Press Esc during a drag to cancel it. The drag also works when you move over an app's page, and it ends cleanly if you let go outside the window.
 

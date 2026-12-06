@@ -371,7 +371,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 // ===================== CONFIG =====================
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
-const OS_VERSION = "12.5.2026 12:35 AM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.5.2026 8:56 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -394,7 +394,7 @@ const keysOn = g => { const s = getSettings(); return !!(s.keys && s[g]); }; // 
 function blog(t) { const l = $("#bootLog"); if (!l) return; const d = document.createElement("div"); d.textContent = t; l.appendChild(d); while (l.children.length > 4) l.firstChild.remove(); } // boot screen log line
 const GUEST = sessionStorage.getItem("vos_guest") === "1", NS = GUEST ? "vosg" : "vos2"; // Guest = separate storage, your real data is never loaded
 const LS = (k, d) => { try { const v = JSON.parse(localStorage.getItem(NS + "_" + k)); return v ?? d; } catch { return d; } };
-const save = (k, v) => localStorage.setItem(NS + "_" + k, JSON.stringify(v));
+const save = (k, v) => localStorage.setItem(NS + "_" + k, JSON.stringify((k === "files" || k === "folders") && Array.isArray(v) ? v.filter(x => !(x && typeof x.id === "string" && x.id.startsWith("vx:"))) : v)); // a running .vexe is listed only in memory (VXF / VXD), so it is never saved
 const esc = s => (s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const key = a => a.name + "|" + a.url;
 const isNative = a => a.type === "native" || /\.js(\?|$)/.test(a.url || "");
@@ -694,7 +694,7 @@ function makeOS(app, win) {
     setTitle: t => { win.querySelector(".wt").textContent = t; },
     notify: (title, body) => notify(title, body),
     sys: { // what the Terminal (and other native apps) can do in the OS
-      files: () => fmeta().map(f => ({ ...f })), folders: () => folders().map(f => ({ ...f })),
+      files: () => fmeta().filter(f => !isVx(f.id)).map(f => ({ ...f })), folders: () => folders().filter(f => !isVx(f.id)).map(f => ({ ...f })), // a running .vexe's in-memory files are not real files, apps never see them
       read: async id => { const b = await dbGet(id, "files"); return b ? await b.text() : null; },
       write: (name, text, parent = null) => putFile(newId(), uniqueName(name, null, parent), new Blob([text]), parent, true),
       mkdir: (name, parent = null) => { save("folders", [...folders(), { id: newId(), name: uniqueName(name, null, parent, folders()), parent, saved: true }]); renderIcons(); },
@@ -711,6 +711,7 @@ function makeOS(app, win) {
       windows: () => [...wins.values()].map(w => ({ id: w.id, name: w.app.name })), kill: id => closeWin(id, true),
       copy: (kind, id, dir) => kind === "folder" ? copyFolder(id, dir) : copyFile(id, dir), move: (kind, id, dir) => moveTo(kind, id, dir), rename: (kind, id, name) => applyRename(kind, id, name),
       restart: () => softRestart(), run: id => runVsh(id), runSite: dir => siteRun(dir || null), // runSite = what right-click > Run file contents does for a folder
+      packVexe: dir => vexePack(dir), unpackVexe: id => vexeUnpack(id), runVexe: id => vexeRun(id), vexeInfo: id => vexeInfo(id), // .vexe programs, for the Terminal
       overwrite: (id, text) => { const f = fmeta().find(x => x.id === id); return f ? putFile(id, f.name, new Blob([text]), undefined, true) : false; }, // replaces a file's text, keeping its name and folder
       putFiles: (list, parent) => putFiles(list, parent || null), removeFiles: (ids, hard) => removeFiles(ids, hard), // batch versions for the git language
       cfgGet: k => LS("langcfg", {})[k], cfgSet: (k, v) => { const m = LS("langcfg", {}); if (v === "" || v == null) delete m[k]; else m[k] = v; save("langcfg", m); }, // small settings kept for languages (git user name, email, token)
@@ -731,7 +732,9 @@ function makeOS(app, win) {
 // Small metadata {name: {url, version}} lives in localStorage.
 const MEMDB = typeof window.__VM === "object" && window.__VM ? { code: new Map(), files: new Map() } : null; // VM mode (set by the VM prelude): the sandbox has no IndexedDB, so the saved code and files stay in memory
 const idb = MEMDB ? Promise.resolve(null) : new Promise((res, rej) => { const r = indexedDB.open(NS, 2); r.onupgradeneeded = () => { ["code", "files"].forEach(n => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); }); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-const dbGet = async (k, st = "code") => { if (MEMDB) return MEMDB[st].get(k); try { const d = await idb; return await new Promise(res => { const q = d.transaction(st).objectStore(st).get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); }); } catch { return undefined; } };
+const VXF = [], VXD = [], VXB = new Map(); // a .vexe that is running: its files and folders live only in memory (never saved, never listed in Explorer); VXB gives each file's bytes when asked
+const isVx = id => typeof id === "string" && id.startsWith("vx:");
+const dbGet = async (k, st = "code") => { if (st === "files" && isVx(k)) { const g = VXB.get(k); return g ? g() : undefined; } if (MEMDB) return MEMDB[st].get(k); try { const d = await idb; return await new Promise(res => { const q = d.transaction(st).objectStore(st).get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); }); } catch { return undefined; } };
 const dbSet = async (k, v, st = "code") => { if (MEMDB) { MEMDB[st].set(k, v); return true; } try { const d = await idb; return await new Promise(res => { const t = d.transaction(st, "readwrite"); t.objectStore(st).put(v, k); t.oncomplete = () => res(true); t.onerror = () => res(false); }); } catch { return false; } };
 const dbDel = async (k, st = "files") => { if (MEMDB) { MEMDB[st].delete(k); return true; } try { const d = await idb; return await new Promise(res => { const t = d.transaction(st, "readwrite"); t.objectStore(st).delete(k); t.oncomplete = () => res(true); t.onerror = () => res(false); }); } catch { return false; } };
 
@@ -935,7 +938,7 @@ const EXT_ICON = { css: ["svg:css", "blue"], js: ["svg:js", "orange"], mjs: ["sv
 const EXT_NAME = { css: "Stylesheet", js: "JavaScript file", mjs: "JavaScript module", json: "JSON file" };
 const fileIcon = n => EXT_ICON[extOf(n)] || KIND_ICON[kindOf(n)] || KIND_ICON.text;
 const fileKindName = n => EXT_NAME[extOf(n)] || KIND_NAME[kindOf(n)] || "File";
-const fmeta = () => LS("files", []);
+const fmeta = () => { const a = LS("files", []); return VXF.length ? a.concat(VXF) : a; };
 const newId = () => "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
 let bypassLimit = false, settingsStart = "home", settingsNav = null;
@@ -990,7 +993,7 @@ const favs = () => LS("favs", []);
 const isFav = (kind, id) => favs().some(x => x.kind === kind && x.id === id);
 function toggleFav(kind, id) { save("favs", isFav(kind, id) ? favs().filter(x => !(x.kind === kind && x.id === id)) : [...favs(), { kind, id }]); renderIcons(); }
 const favItems = () => [favs().filter(x => x.kind === "folder").map(x => folders().find(f => f.id === x.id)).filter(Boolean), favs().filter(x => x.kind === "file").map(x => fmeta().find(f => f.id === x.id)).filter(Boolean)];
-const folders = () => LS("folders", []);
+const folders = () => { const a = LS("folders", []); return VXD.length ? a.concat(VXD) : a; };
 const sameDir = (x, d) => (x.parent || null) === d && !(d === null && x.home); // Downloads and Documents (x.home) are not on the Desktop
 const usage = () => fmeta().reduce((n, f) => n + (f.size || 0), 0) + getBin().files.reduce((n, f) => n + (f.size || 0), 0) + Object.values(metaAll()).reduce((n, m) => n + (m.size || 0), 0);
 const limitBytes = () => (getSettings().limitMB || 512) * 1048576;
@@ -1333,7 +1336,7 @@ function fillItems(box, fl, fi, openFolder, list) {
   });
   fi.forEach(f => box.appendChild(iconEl(fileApp(f), f.name, () => openApp(fileApp(f)), [
     ...(/\.(py|js)$/i.test(f.name) ? [["Run in Terminal", () => runInTerminal(f)]] : []),
-    ...(extOf(f.name) === "vexe" ? [["Run in OS", () => vexeRun(f.id, "os")], ["Run in VM", () => vexeRun(f.id, "vm")]] : []),
+    ...(extOf(f.name) === "vexe" ? [["Run in OS", () => vexeRun(f.id, "os")], ["Run in VM", () => vexeRun(f.id, "vm")], ["Unpack (to edit the files)", () => vexeUnpack(f.id)], ["Details", () => vexeDetails(f.id)]] : []),
     ...(/\.(md|markdown)$/i.test(f.name) ? [["Preview", () => openApp(mdApp(f))]] : []),
     ["Download", () => downloadFile(f.id)],
     ...(kindOf(f.name) === "vsh" ? [["Edit", () => openApp(vshEditor(f))]] : []),
@@ -1659,7 +1662,7 @@ function explorer(root, os, dir0) {
   };
   const search = () => { // looks inside this folder and every folder under it
     const ql = q.toLowerCase(), ids = cur.dir ? [cur.dir, ...descendants(cur.dir)] : null, inside = x => !ids || ids.includes(x.parent);
-    return [folders().filter(x => inside(x) && x.id !== cur.dir && x.name.toLowerCase().includes(ql)), fmeta().filter(x => inside(x) && x.name.toLowerCase().includes(ql))];
+    return [folders().filter(x => !isVx(x.id) && inside(x) && x.id !== cur.dir && x.name.toLowerCase().includes(ql)), fmeta().filter(x => !isVx(x.id) && inside(x) && x.name.toLowerCase().includes(ql))]; // a running .vexe's in-memory files stay out of search
   };
   const tile = (label, icon, open, menu, edited) => { // a folder or file of the made-up PC (not a real stored item); edited = changed inside the VM
     const el = document.createElement("div"); el.className = "vi"; el.title = label; el.dataset.name = label;
@@ -2025,10 +2028,11 @@ async function htmlBundle(text, dir, ctx, shim) {
 const SITE_MAX = 1500; // most files wired into one page (nearest folders first). Games can have hundreds of sprites and sounds; this is still every file made into a link up front, so a huge project can open slowly
 function siteList(root) { // every file under the website's folder, with its path from that folder in lower case ("img/a.png"); html pages are kept apart because they open through links
   const files = [], pages = {}, q = [{ id: root || null, path: "" }]; let n = 0;
-  while (q.length && n < SITE_MAX) {
+  const cap = isVx(root) ? VEXE_MAX_FILES : SITE_MAX; // a .vexe may hold more files than a folder is wired up with
+  while (q.length && n < cap) {
     const { id, path } = q.shift();
     for (const m of fmeta().filter(x => sameDir(x, id))) {
-      if (n >= SITE_MAX) break; n++;
+      if (n >= cap) break; n++;
       const key = (path + m.name).toLowerCase();
       if (/^(html?|xhtml)$/.test(extOf(m.name))) pages[key] = m.id; else files.push({ m, key });
     }
@@ -2090,16 +2094,27 @@ function siteShim(cfg) { // this function runs INSIDE the shown page (it is turn
 async function siteBuild(meta, b0, rootDir) { // the website around one html file: { url (the page to show), ctx, pages, free() }, or null when the folder has nothing else in it
   const ctx = { map: new Map(), busy: new Set(), urls: [], root: rootDir || null };
   const free = () => ctx.urls.forEach(u => URL.revokeObjectURL(u));
+  let P = null; // a progress panel, only for a big .vexe
   try {
     const { files, pages } = siteList(ctx.root);
     if (!files.length && Object.keys(pages).length < 2 && !folders().some(x => sameDir(x, ctx.root))) return null;
     const sm = {}, pg = {};
-    for (const { m, key } of files) { const u = await bundleUrl(m, ctx); if (u) sm[key] = u; }
+    const big = [];
+    if (isVx(ctx.root) && (files.length > 30 || files.reduce((t, x) => t + (x.m.vsize || 0), 0) > 20e6)) P = makeExportPanel("Loading " + ((folders().find(x => x.id === ctx.root) || {}).name || "program"), true);
+    const tk = P ? P.add("Files", files.length, 1, "f") : null;
+    for (let i = 0; i < files.length; i++) {
+      const { m, key } = files[i];
+      if (m.vsize > (OPAQUE_ORIGIN ? 30e6 : VEXE_FILE_MAX)) { big.push(key); continue; } // too big to load (left out, listed below). When the OS is opened from a file on disk every file becomes a text link, so the limit is 30 MB there
+      if (P) { if (P.cancelled) { const err = new Error("Loading cancelled"); err.vxCancel = true; throw err; } P.status(key); P.set(tk, i); if (VXG || i % 25 === 24) await new Promise(r => setTimeout(r, VXG ? 12 : 0)); } // lets the page breathe; Gentle mode waits a little after every file
+      const u = await bundleUrl(m, ctx); if (u) sm[key] = u;
+    }
+    if (big.length) notify("Left out", big.length + " file" + (big.length === 1 ? " is" : "s are") + " too big (over " + (OPAQUE_ORIGIN ? "30 MB when VUS-OS is opened from a file; open it from a web address to lift that" : "300 MB") + ") and " + (big.length === 1 ? "was" : "were") + " not loaded: " + big.slice(0, 3).join(", ") + (big.length > 3 ? "..." : "") + ".");
     for (const k in pages) pg[k] = 1;
     const out = await htmlBundle(await blobText(b0), meta.parent || null, ctx, { map: sm, pages: pg, dir: relDir(meta.parent || null, ctx.root) || "", top: true });
     const url = URL.createObjectURL(new Blob([out], { type: "text/html;charset=utf-8" })); ctx.urls.push(url);
     return { url, ctx, pages, free };
-  } catch (e) { console.error(e); free(); return null; }
+  } catch (e) { free(); if (e && e.vxCancel) throw e; console.error(e); return null; }
+  finally { if (P) { clearInterval(P.iv); P.el.remove(); } if (isVx(ctx.root)) save("vexeRunning", null); } // the loading panel goes away; the "still loading" mark is cleared
 }
 
 // ----- "Run file contents": right-click a folder (or the empty space inside one) to run the website in it. Made for projects downloaded from GitHub as a zip and unzipped: the page can sit in a sub-folder (game-main/dist/index.html) and the OS finds it. A folder can also hold a site.json like { "main": "pages/home.html" } to say which page runs -----
@@ -2170,6 +2185,7 @@ async function siteRun(dir) { // runs the website in a folder (dir null = Deskto
   dir = dir || null;
   const meta = await siteResolve(dir), fo = folders().find(x => x.id === dir);
   if (!meta || !meta.id) return;
+  if (!window.__VM && !vexeTrusted("d:" + (dir || "desktop"))) { const c = await vexeAsk(fo ? fo.name : "Desktop", true); if (!c) return; if (c.mode === "vm") return vexeFolderVm(dir, meta, fo); if (c.always) vexeTrust("d:" + (dir || "desktop")); } // ask first (not inside the VM, which is already safe)
   openApp(fileApp({ ...meta, title: fo ? fo.name : meta.name })); // the window is named after the folder, not "index.html"
 }
 
@@ -2214,13 +2230,14 @@ async function viewer(root, os, f) {
   const b0 = await dbGet(f.id, "files");
   if (!b0) { root.innerHTML = '<div class="load err">File not found</div>'; return; }
   const k = kindOf(f.name), blob = new Blob([b0], { type: mimeOf(f.name) }), url = URL.createObjectURL(blob);
-  let site = k === "html" ? await siteBuild(f, b0, f.parent || null) : null, shown = site ? site.url : url, curF = f; // an html page gets the files next to it (and its folder's other pages are reachable through links)
+  let site = null; try { site = k === "html" ? await siteBuild(f, b0, f.parent || null) : null; } catch (e) { if (e && e.vxCancel) { root.innerHTML = '<div class="load err">Loading was cancelled. Close this window and run it again to retry.</div>'; return; } throw e; }
+  let shown = site ? site.url : url, curF = f; // an html page gets the files next to it (and its folder's other pages are reachable through links)
   const sites = site ? [site] : [];
   const media = k === "image" ? `<img src="${url}" style="max-width:100%;max-height:100%;object-fit:contain">`
     : k === "audio" ? `<div class="vc"><div style="font-size:64px">🎵</div><div>${esc(f.name)}</div><audio controls autoplay src="${url}"></audio></div>`
     : k === "video" ? `<video controls autoplay src="${url}" style="width:100%;height:100%"></video>`
     : `<iframe src="${shown}" allow="autoplay; camera; microphone; fullscreen; clipboard-read; clipboard-write; geolocation; gamepad; midi; encrypted-media; picture-in-picture; display-capture; web-share" allowfullscreen style="width:100%;height:100%;border:0;background:#fff"></iframe>`;
-  root.innerHTML = `<div class="vw"><div class="tabs vt"><button data-a="fs">⛶ Fullscreen</button><button data-a="tab">↗ Open in new tab</button><button data-a="dl">⬇ Download</button>${k === "html" || extOf(f.name) === "svg" ? '<button data-a="edit">✎ Edit</button>' : ""}</div><div class="vb">${media}</div></div>`;
+  root.innerHTML = `<div class="vw"><div class="tabs vt"><button data-a="fs">⛶ Fullscreen</button><button data-a="tab">↗ Open in new tab</button><button data-a="dl">⬇ Download</button>${(k === "html" || extOf(f.name) === "svg") && !isVx(f.id) ? '<button data-a="edit">✎ Edit</button>' : ""}</div><div class="vb">${media}</div></div>`;
   root.querySelector(".vt").onclick = e => {
     const a = e.target.dataset.a;
     if (a === "fs") root.querySelector(".vb").requestFullscreen?.();
@@ -2234,7 +2251,7 @@ async function viewer(root, os, f) {
     const onMsg = async e => {
       const d = e.data; if (!d || d.vusSite !== "nav" || e.source !== frame.contentWindow) return;
       const id = site.pages[String(d.key)], meta = id && fmeta().find(x => x.id === id), b = meta && await dbGet(meta.id, "files"); if (!b) return;
-      const next = await siteBuild(meta, b, site.ctx.root); if (!next) return;
+      const next = await siteBuild(meta, b, site.ctx.root).catch(() => null); if (!next) return;
       site = next; sites.push(next); curF = meta; shown = next.url; frame.src = next.url + (String(d.hash || "").startsWith("#") ? d.hash : ""); os.setTitle(f.title || meta.name);
     };
     window.addEventListener("message", onMsg);
@@ -2434,10 +2451,54 @@ async function exportZip(icons) { // icons: the selected (or all shown) explorer
   for (const e of entries) if (e.file) { const b = await dbGet(e.file.id, "files"); if (b) e.blob = b; else e.data = new Uint8Array(0); e.date = e.file.mod; }
   dlBlob("vus-export.zip", await makeZip(entries));
 }
-// ----- .vexe: a folder packaged inside the OS (right-click a folder > Package as .vexe). It is a zip with vexe.json (name and start page) and the folder's files under app/. Opening one asks where to run it: in the OS (unpacked into a folder next to it) or in a Virtual Machine (a separate copy of the OS that can't see your real files) -----
-const VEXE_FORMAT = "vus-vexe", VEXE_MAX_FILES = 3000, VEXE_VM_MAX = 16 * 1048576;
+// ----- .vexe: a folder packaged inside the OS (right-click a folder > Package as .vexe). It is a zip with vexe.json (name and start page) and the folder's files under app/. Opening one asks where to run it: in the OS (straight from the .vexe, nothing is unpacked; right-click > Unpack makes a folder) or in a Virtual Machine (a separate copy of the OS that can't see your real files) -----
+const VEXE_FORMAT = "vus-vexe", VEXE_MAX_FILES = 8000, VEXE_VM_MAX = 16 * 1048576, VEXE_WARN = 200e6, VEXE_MAXB = 1.5e9, VEXE_FILE_MAX = 300e6; // limits are generous on purpose: warn above 200 MB, refuse above 1.5 GB or 8000 files, a single file over 300 MB is left out
+let VXG = false; // Gentle mode for the loader: waits a little after every file so a small computer isn't overloaded
 Object.assign(SVG, { vexe: PG('<path d="M12 8.5l4.2 2.3v4.6L12 17.7l-4.2-2.3v-4.6z" fill="none" stroke="#7a3cff" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.8 10.8L12 13.1l4.2-2.3M12 13.1v4.6" fill="none" stroke="#7a3cff" stroke-width="1.4"/>') });
 const vexePathOk = p => typeof p === "string" && p.length > 0 && p.length < 300 && !p.startsWith("/") && !p.includes("\\") && !p.includes("\0") && p.split("/").every(s => s !== "" && s !== "." && s !== "..");
+// ----- who made it: a .vexe packed in this OS is signed (HMAC-SHA-256 with a random key kept only in this browser, over the manifest and every file's name and size). A .vexe that isn't signed by this OS, and a folder run with "Run file contents", asks first: run in the VM (safe) or here -----
+const vexeKey = () => { let k = LS("vexeKey", ""); if (!k) { k = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, "0")).join(""); save("vexeKey", k); } return k; };
+async function vexeSign(m, list) { // -> hex signature, or "" when this browser can't do it
+  try {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(vexeKey()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const body = JSON.stringify({ ...m, sig: undefined }) + "\n" + list.slice().sort((a, b) => a.path < b.path ? -1 : 1).map(x => x.path + ":" + x.size).join("\n");
+    return [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)))].map(b => b.toString(16).padStart(2, "0")).join("");
+  } catch { return ""; }
+}
+const vexeTrusted = k => LS("vexeTrust", []).includes(k);
+const vexeTrust = k => save("vexeTrust", [...LS("vexeTrust", []).filter(x => x !== k), k].slice(-200));
+async function vexeAsk(name, folder) { // -> { mode: "vm" | "os", always } or null (Esc / Cancel runs nothing)
+  const c = await winDialog("\"" + name + "\"\n\n" + (folder ? "This folder's program may not be yours" : "This program didn't come from this OS") + ", so it could contain harmful code. If it runs here, it can read your files and settings.\n\nIn the VM it runs in a separate copy of the OS that can't see your real files.", [["Run in VM (safe)", "vm"], ["Run here anyway", "os"], ["Run here, don't ask again", "always"], ["Cancel", false]], "Run this program safely?");
+  return c ? { mode: c === "vm" ? "vm" : "os", always: c === "always" } : null;
+}
+async function vexeFolderVm(dir, meta, fo) { // a folder in the VM: the same files are copied into the VM's memory (16 MB at most)
+  const files = [], walk = (id, prefix) => { for (const f of fmeta().filter(x => sameDir(x, id))) files.push({ f, path: prefix + f.name }); for (const s of folders().filter(x => sameDir(x, id) && !SITE_SKIP.test(x.name))) walk(s.id, prefix + s.name + "/"); };
+  walk(dir, "");
+  return vexeVm({ m: { name: fo ? fo.name : "Desktop", entry: (relDir(meta.parent || null, dir) || "") + meta.name }, files: files.map(x => ({ path: x.path, e: { size: x.f.size || 0, blob: async () => (await dbGet(x.f.id, "files")) || new Blob([]) } })), size: files.reduce((t, x) => t + (x.f.size || 0), 0) });
+}
+async function vexePreflight(dirId, files) { // looks inside the folder's pages, styles and scripts for files they ask for that are not in the folder, and for code that often breaks when packaged. -> the text for a question, or "" when nothing was found
+  const inside = new Set(files.map(x => x.f.id)), missing = [], risky = [], seen = new Set();
+  const RISK = [[/\blocation\.(?:href|assign|replace)\s*(?:=|\()/, "changes location.href (the page address)"], [/\bnew URL\s*\([^)]*location\.href/, "builds links from location.href"], [/\bimportScripts\s*\(/, "uses importScripts"]];
+  let n = 0;
+  for (const x of files) {
+    const ext = extOf(x.f.name); if (!/^(html?|css|m?js)$/.test(ext) || (x.f.size || 0) > 3e6) continue;
+    if (++n > 400) break; // a very big folder: the first 400 pages, styles and scripts are enough
+    const b = await dbGet(x.f.id, "files"); if (!b) continue;
+    const t = await blobText(b), dir = x.f.parent || null, html = /^html?$/.test(ext), refs = [];
+    if (html) for (const m of t.matchAll(/\b(?:src|href|poster)\s*=\s*(["'])(.*?)\1/gi)) refs.push(m[2]);
+    if (html || ext === "css") for (const m of t.matchAll(/url\(\s*(['"]?)([^'")]+?)\1\s*\)|@import\s+(['"])([^'"]+)\3/gi)) refs.push(m[2] !== undefined ? m[2] : m[4]);
+    if (/^m?js$/.test(ext)) for (const m of t.matchAll(/\bfrom\s*(["'])(\.{1,2}\/[^"']+|\/[^"']+)\1|\bimport\s*(["'])(\.{1,2}\/[^"']+)\3/g)) refs.push(m[2] || m[4]);
+    for (const ref of refs) {
+      const r = String(ref).trim(); if (!LOCAL_REF(r) || r.startsWith("?") || r.endsWith("/") || r === "." || /\{\{|\$\{|<%|\+/.test(r)) continue; // links to other sites, anchors, folders and page templates are not checked
+      const m = resolveSibling(dir, r, dirId), k = x.path + "|" + r;
+      if ((!m || !inside.has(m.id)) && !seen.has(k)) { seen.add(k); missing.push({ from: x.path, ref: r }); }
+    }
+    if (ext !== "css") for (const [re, what] of RISK) if (re.test(t)) risky.push({ from: x.path, what });
+  }
+  if (!missing.length && !risky.length) return "";
+  const lines = (a, f) => a.slice(0, 6).map(f).join("\n") + (a.length > 6 ? "\n  ...and " + (a.length - 6) + " more" : "");
+  return (missing.length ? "These files are asked for, but they are not in the folder (" + missing.length + "):\n" + lines(missing, m => "  " + m.from + " needs " + m.ref) : "") + (missing.length && risky.length ? "\n\n" : "") + (risky.length ? "This code often breaks when a program is packaged (" + risky.length + "):\n" + lines(risky, r => "  " + r.from + " " + r.what) : "") + "\n\nPackage it anyway?";
+}
 async function vexePack(dirId) { // package a folder (that has a web page to run) into a .vexe next to it
   const fo = folders().find(x => x.id === dirId); if (!fo) return;
   const meta = await siteResolve(dirId); if (!meta || !meta.id) return;
@@ -2447,11 +2508,30 @@ async function vexePack(dirId) { // package a folder (that has a web page to run
   if (!files.length) return winAlert("There are no files in this folder to package.");
   if (files.length > VEXE_MAX_FILES) return winAlert("This folder has more than " + VEXE_MAX_FILES + " files, which is too many for a .vexe.");
   const name0 = fo.name.replace(/[\\/:*?"<>|]/g, "_") || "App";
-  const entries = [{ name: "vexe.json", data: new TextEncoder().encode(JSON.stringify({ format: VEXE_FORMAT, version: 1, name: name0, entry, files: files.length, made: new Date().toISOString() }, null, 1)) }];
-  for (const x of files) { const e = { name: "app/" + x.path, date: x.f.mod }, b = await dbGet(x.f.id, "files"); if (b) e.blob = b; else e.data = new Uint8Array(0); entries.push(e); }
-  let zip; try { zip = await makeZip(entries); } catch (err) { return winAlert("Couldn't package the folder: " + (err && err.message || err)); }
+  const total = files.reduce((t, x) => t + (x.f.size || 0), 0), left = files.filter(x => (x.f.size || 0) > VEXE_FILE_MAX), use = files.filter(x => !left.includes(x));
+  if (total > VEXE_MAXB) return winAlert("This folder is " + fmt(total) + ", which is more than a .vexe can hold here (1.5 GB).");
+  if (total > VEXE_WARN && !await winConfirm("This folder is " + fmt(total) + ". Packaging a big folder can be slow, and on a computer with little memory it can crash the tab. Package it anyway?", "Package anyway")) return;
+  const warn = await vexePreflight(dirId, use); // missing files and risky code: say so before packing
+  if (warn && !await winConfirm(warn, "Package anyway")) return null;
+  const man = { format: VEXE_FORMAT, version: 1, name: name0, entry, files: use.length, made: new Date().toISOString() }, entries = [{ name: "vexe.json" }], sizes = [];
+  const P = files.length > 30 || total > 20e6 ? makeExportPanel("Packaging " + name0, true) : null, tk = P ? P.add("Reading files", use.length, 1, "f") : null; // a progress panel for a big folder
+  const done = () => { if (P) { clearInterval(P.iv); P.el.remove(); } };
+  let zip;
+  try {
+    for (let i = 0; i < use.length; i++) {
+      const x = use[i]; if (P) { if (P.cancelled) { done(); return; } P.status(x.path); P.set(tk, i); if (i % 25 === 24) await new Promise(r => setTimeout(r, 0)); }
+      const e = { name: "app/" + x.path, date: x.f.mod }, b = await dbGet(x.f.id, "files"); if (b) e.blob = b; else e.data = new Uint8Array(0); sizes.push({ path: x.path, size: b ? b.size : 0 }); entries.push(e);
+    }
+    man.sig = await vexeSign(man, sizes); entries[0].data = new TextEncoder().encode(JSON.stringify(man, null, 1)); // signed last, once every file's size is known
+    if (P) { P.set(tk, use.length); P.status("Putting the files into one package..."); }
+    zip = await makeZip(entries, { check: () => { if (P && P.cancelled) throw new Error("cancelled"); } });
+  } catch (err) { done(); if (P && P.cancelled) return; return winAlert("Couldn't package the folder: " + (err && err.message || err)); }
+  done();
+  if (left.length) notify("Left out", left.length + " file" + (left.length === 1 ? " is" : "s are") + " over 300 MB and " + (left.length === 1 ? "was" : "were") + " not packaged: " + left.slice(0, 3).map(x => x.path).join(", ") + (left.length > 3 ? "..." : "") + ".");
   const par = fo.parent || null, name = uniqueName(name0 + ".vexe", null, par);
-  if (await putFile(newId(), name, new File([zip], name, { type: "application/x-vexe" }), par)) notify("Packaged", name + " is ready (" + files.length + " file" + (files.length === 1 ? "" : "s") + ").");
+  if (!(await putFile(newId(), name, new File([zip], name, { type: "application/x-vexe" }), par))) return null;
+  notify("Packaged", name + " is ready (" + use.length + " file" + (use.length === 1 ? "" : "s") + ").");
+  return name; // the Terminal prints it
 }
 async function vexeRead(blob) { // -> { m: { name, entry }, files: [{ path, e }], size } or { error }. Nothing is unpacked or run here
   let zs; try { zs = await readZip(blob); } catch { return { error: "That isn't a .vexe file (it can't be read)." }; }
@@ -2462,22 +2542,56 @@ async function vexeRead(blob) { // -> { m: { name, entry }, files: [{ path, e }]
   if (!files.length) return { error: "This .vexe has no files in it." };
   if (files.length > VEXE_MAX_FILES) return { error: "This .vexe has too many files (" + VEXE_MAX_FILES + " at most)." };
   if (!files.some(x => x.path === m.entry)) return { error: "The page this .vexe starts (" + m.entry + ") isn't inside it." };
-  return { m: { name: m.name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 60).trim() || "App", entry: m.entry }, files, size: files.reduce((t, x) => t + (x.e.size || 0), 0) };
+  return { m: { name: m.name.replace(/[\\/:*?"<>|]/g, "_").slice(0, 60).trim() || "App", entry: m.entry, made: typeof m.made === "string" ? m.made : "" }, files, size: files.reduce((t, x) => t + (x.e.size || 0), 0), trusted: !!m.sig && m.sig === await vexeSign(m, files.map(x => ({ path: x.path, size: x.e.size || 0 }))) };
+}
+async function vexeInfo(id) { // -> { error } or { name, entry, files, size, packed, made, signed }; used by Details and the Terminal
+  const f = fmeta().find(x => x.id === id), b = f && await dbGet(id, "files"); if (!b) return { error: "Couldn't read that file." };
+  const r = await vexeRead(b); if (r.error) return { error: r.error };
+  return { name: r.m.name, entry: r.m.entry, files: r.files.length, size: r.size, packed: b.size || f.size || 0, made: r.m.made, signed: r.trusted };
+}
+async function vexeDetails(id) {
+  const i = await vexeInfo(id); if (i.error) return winAlert(i.error);
+  return winAlert(i.name + "\n\nStart page: " + i.entry + "\nFiles: " + i.files + "\nSize: " + fmt(i.size) + " (the .vexe file itself is " + fmt(i.packed) + ")\nMade: " + (i.made ? new Date(i.made).toLocaleString() : "unknown") + "\nMade in this OS: " + (i.signed ? "yes (signed)" : "no, so it asks before it runs"));
 }
 async function vexeRun(id, mode) { // mode "os" | "vm", or nothing = ask
   const f = fmeta().find(x => x.id === id), b = f && await dbGet(id, "files"); if (!b) return winAlert("Couldn't read that file.");
   const r = await vexeRead(b); if (r.error) return winAlert(r.error);
-  if (!mode) mode = await winDialog(r.m.name + "\n" + r.files.length + " file" + (r.files.length === 1 ? "" : "s") + ", " + fmt(r.size) + "\n\nWhere should it run?\n\nIn the OS: the files are unpacked into a folder next to this one and run like any website here.\nIn a VM: a separate copy of the OS that can't see your real files and forgets everything when you close it.\n\nOnly run .vexe files you trust.", [["Run in OS", "os"], ["Run in VM", "vm"], ["Cancel", false]], "Run " + f.name);
+  if (!r.trusted && mode !== "vm" && !window.__VM && !vexeTrusted("v:" + f.id + ":" + f.size)) { const c = await vexeAsk(f.name, false); if (!c) return; mode = c.mode; if (c.always) vexeTrust("v:" + f.id + ":" + f.size); } // not made by this OS: ask first
+  if (!mode) mode = await winDialog(r.m.name + "\n" + r.files.length + " file" + (r.files.length === 1 ? "" : "s") + ", " + fmt(r.size) + "\n\nWhere should it run?\n\nIn the OS: it runs straight from the .vexe and nothing is unpacked (right-click it > Unpack to get the files and edit them).\nIn a VM: a separate copy of the OS that can't see your real files and forgets everything when you close it.\n\nOnly run .vexe files you trust.", [["Run in OS", "os"], ["Run in VM", "vm"], ["Cancel", false]], "Run " + f.name);
   if (mode === "os") return vexeOs(f, r);
   if (mode === "vm") return vexeVm(r);
 }
-async function vexeOs(f, r) { // unpack into a folder next to the .vexe (the same folder is reused next time) and run its start page
+async function vexeOs(f, r) { // run from memory: NO folder is made. While its window is open the files are listed in VXF / VXD / VXB (see the top of the file), so the page is wired up like a website in a folder, but nothing is saved or shown in Explorer
+  if (r.size > VEXE_MAXB) return winAlert("\"" + r.m.name + "\" is " + fmt(r.size) + ", which is more than this OS will load at once (1.5 GB).");
+  if (r.size > VEXE_WARN && !await winConfirm(r.m.name + " is " + fmt(r.size) + ". Big programs can be slow, and on a computer with little memory they can crash the tab. Load it anyway?", "Load anyway")) return;
+  const prev = LS("vexeRunning", null); // still set = the last .vexe never finished loading (the tab was closed or crashed)
+  VXG = prev ? await winConfirm("Last time a .vexe was loading (" + prev + "), the tab closed or crashed. Load this one in Gentle mode? It is slower but uses less memory.", "Gentle mode") : r.size > 50e6 || (navigator.deviceMemory || 8) <= 4; // otherwise Auto: gentle for big packages and small computers
+  save("vexeRunning", r.m.name);
+  const sid = "vx:" + newId() + ":", dirs = new Map();
+  const dirOf = path => { // the folder id for "img/ui" (made on the way)
+    if (!path) return sid; if (dirs.has(path)) return dirs.get(path);
+    const i = path.lastIndexOf("/"), id = sid + path + "/"; dirs.set(path, id); VXD.push({ id, name: path.slice(i + 1), parent: dirOf(i < 0 ? "" : path.slice(0, i)) }); return id;
+  };
+  VXD.push({ id: sid, name: r.m.name, parent: "vx:hidden:" }); // its parent is an id no folder has, so it is listed nowhere
+  for (const x of r.files) { const i = x.path.lastIndexOf("/"), id = sid + x.path; VXF.push({ id, name: x.path.slice(i + 1), parent: dirOf(i < 0 ? "" : x.path.slice(0, i)), size: 0, vsize: x.e.size || 0, mod: Date.now() }); VXB.set(id, async () => new Blob([await x.e.blob()])); }
+  const end = () => { for (const a of [VXF, VXD]) for (let i = a.length - 1; i >= 0; i--) if (a[i].id.startsWith(sid)) a.splice(i, 1); for (const k of [...VXB.keys()]) if (k.startsWith(sid)) VXB.delete(k); };
+  const meta = resolveSibling(sid, r.m.entry, sid); if (!meta) { end(); save("vexeRunning", null); return winAlert("Couldn't find the start page (" + r.m.entry + ") inside the .vexe."); }
+  const app = fileApp({ ...meta, title: r.m.name }); delete app.fid; // no fid: it is not a real file, so it stays out of Recent
+  openApp(app);
+  const iv = setInterval(() => { if (![...wins.values()].some(w => w.app === app)) { clearInterval(iv); end(); } }, 3000); // window closed: forget the files
+}
+async function vexeUnpack(id) { // the only place a .vexe is turned into a folder (so its files can be edited)
+  const f = fmeta().find(x => x.id === id), b = f && await dbGet(id, "files"); if (!b) return winAlert("Couldn't read that file.");
+  const r = await vexeRead(b); if (r.error) return winAlert(r.error);
+  return vexeUnpackTo(f, r);
+}
+async function vexeUnpackTo(f, r) { // unpack into a folder next to the .vexe (the same folder is reused next time). Running a .vexe never does this
   const par = f.parent || null; let fo = folders().find(x => x.vx === f.id && sameDir(x, par));
   if (!fo) { fo = { id: newId(), name: uniqueName(r.m.name, null, par, folders()), parent: par, saved: true, vx: f.id }; save("folders", [...folders(), fo]); }
   const list = []; for (const x of r.files) list.push({ path: x.path, blob: new File([await x.e.blob()], x.path.split("/").pop(), { type: mimeOf(x.path) }) });
   const err = await putFiles(list, fo.id); if (err) return winAlert(err);
-  const meta = resolveSibling(fo.id, r.m.entry, fo.id); if (!meta) return winAlert("Couldn't find the start page (" + r.m.entry + ") after unpacking.");
-  renderIcons(); openApp(fileApp({ ...meta, title: r.m.name }));
+  renderIcons(); notify("Unpacked", r.files.length + " file" + (r.files.length === 1 ? "" : "s") + " are in the folder \"" + fo.name + "\" next to " + f.name + ". Edit them there, then right-click the folder > Package as .vexe.");
+  return fo.name;
 }
 async function vexeVm(r) {
   if (window.__VM) return winAlert("You are already inside a virtual machine. Run it in the real VUS-OS.");

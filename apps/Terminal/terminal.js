@@ -92,13 +92,16 @@ export default {
       { n: ["mv"], d: "Move a file or folder into another folder (.. is up one, / is Desktop).", ex: "mv notes.txt .." },
       { n: ["rename"], d: "Rename a file or folder here.", ex: "rename \"old name.txt\" new.txt" },
       { n: ["find"], d: "Search names in every folder and show where each match is.", ex: "find notes" },
-      { n: ["run"], d: "Run a .vsh shortcut by path and show what it printed. Works from any folder.", ex: "run Projects/start.vsh" },
+      { n: ["run"], d: "Run a .vsh shortcut by path and show what it printed, or start a .vexe program. Works from any folder.", ex: "run Projects/start.vsh   or   run mygame.vexe" },
       { n: ["echo"], d: "Print some text. Handy between | commands.", ex: "echo Hello" },
       { n: ["wait"], d: "Pause for up to 60 seconds. Handy between | commands.", ex: "execute Notes | wait 2 | execute Gallery" },
       { n: ["history"], d: "Show the commands you typed in this window.", ex: "history" },
       { n: ["restart"], d: "Close everything and restart VUS-OS without reloading the page.", ex: "restart" },
       { n: ["pwd"], d: "Show which folder you are in.", ex: "pwd" },
       { n: ["site", "website"], d: "Open a folder as a website: its index.html is shown with the css, js and images that sit next to it. Without a name it uses the current folder. (open <folder> opens a folder in File Explorer instead.)", ex: "site mysite" },
+      { n: ["package", "vexe"], d: "Pack a folder into one .vexe program, made next to the folder (it needs an index.html). Run it later with: run name.vexe", ex: "package mygame" },
+      { n: ["unpack"], d: "Turn a .vexe back into a folder next to it, so you can edit the files. Running a .vexe never does this.", ex: "unpack mygame.vexe" },
+      { n: ["details"], d: "Show what is inside a .vexe: start page, number of files, size, when it was made and whether this OS made it.", ex: "details mygame.vexe" },
       { n: ["touch"], d: "Make an empty file here. Does nothing if it already exists.", ex: "touch notes.txt" },
       { n: ["tree"], d: "Show a folder and everything inside it as an indented list. Without a name it shows the current folder.", ex: "tree Projects" },
       { n: ["grep"], d: "Search the text inside files for a word. Give a file name to search just that file, or leave it out to search every file here.", ex: "grep hello notes.txt" },
@@ -197,8 +200,16 @@ export default {
       if (r.skipped && r.skipped.length) print(`Not saved (not text files): ${r.skipped.join(", ")}`, "dim");
     };
 
+    const vexeFile = a => { // "name.vexe" or "folder/name.vexe" -> the file, or null after printing why not
+      const p = a.replace(/^"|"$/g, ""), i = p.lastIndexOf("/"), dir = i < 0 ? cwd : resolveDir(i === 0 ? "/" : p.slice(0, i)), nm = p.slice(i + 1);
+      if (!nm) { print("Name a .vexe file, for example: unpack mygame.vexe", "err"); return null; }
+      if (dir === undefined) { print(`No folder "${p.slice(0, i)}".`, "err"); return null; }
+      const f = files().find(x => (x.parent || null) === dir && x.name.toLowerCase() === nm.toLowerCase());
+      if (!f || !/\.vexe$/i.test(f.name)) { print(`No .vexe file at "${p}".`, "err"); return null; }
+      return f;
+    };
     const cmds = {
-      help: () => print("commands           open a window with every command and an example\nls                 list this folder\ncd <folder|..|/>   change folder\ncat <file>         show a file in a code bubble\nedit <file>        open a file in Notepad\nmkdir <name>       new folder\nrm <name>          move to the Recycle Bin\nexecute <name>     open an app, file or folder here (\\name searches everywhere)\nkill <name>        force-close an open program\nfetch <link>       show text from a link (raw GitHub works)\nsave <name>        save the last fetched text as a file here\ncopy / paste       copy the latest output / paste the clipboard into the input\nver                show the version and the latest one\nsys-upd            update VUS-OS in this tab\ncmd1 | cmd2        run several commands in one line\ncp / mv / rename   copy, move or rename a file or folder here\nfind <text>        search names in every folder\nrun <path>         run a .vsh shortcut and show its output\necho / wait / history / restart\npwd / touch / tree      where you are, new empty file, folder outline\nsite [folder]      open a folder as a website (its index.html)\ngrep <text> [file] search inside files\ndate / whoami      date and time, who and which version\nalias <name> <cmd> your own short command\npy <file> / js <file>  run a Python or JavaScript file (after install)\ninstall / languages  add a language like Python or JavaScript\ntheme dark|light   lock   sleep   notify <text>   clear   exit"),
+      help: () => print("commands           open a window with every command and an example\nls                 list this folder\ncd <folder|..|/>   change folder\ncat <file>         show a file in a code bubble\nedit <file>        open a file in Notepad\nmkdir <name>       new folder\nrm <name>          move to the Recycle Bin\nexecute <name>     open an app, file or folder here (\\name searches everywhere)\nkill <name>        force-close an open program\nfetch <link>       show text from a link (raw GitHub works)\nsave <name>        save the last fetched text as a file here\ncopy / paste       copy the latest output / paste the clipboard into the input\nver                show the version and the latest one\nsys-upd            update VUS-OS in this tab\ncmd1 | cmd2        run several commands in one line\ncp / mv / rename   copy, move or rename a file or folder here\nfind <text>        search names in every folder\nrun <path>         run a .vsh shortcut (shows its output) or a .vexe program\necho / wait / history / restart\npwd / touch / tree      where you are, new empty file, folder outline\nsite [folder]      open a folder as a website (its index.html)\npackage <folder>   pack a folder into one .vexe program (also: vexe)\nunpack <file>      turn a .vexe back into a folder to edit\ndetails <file>     show what is inside a .vexe\ngrep <text> [file] search inside files\ndate / whoami      date and time, who and which version\nalias <name> <cmd> your own short command\npy <file> / js <file>  run a Python or JavaScript file (after install)\ninstall / languages  add a language like Python or JavaScript\ntheme dark|light   lock   sleep   notify <text>   clear   exit"),
       commands: () => { sys.launch(listApp); },
       clear: () => { out.innerHTML = ""; if (cur) { cur.el = document.createElement("div"); out.appendChild(cur.el); } },
       ls: () => { const h = here(), fo = cwd ? h.f : h.f.filter(f => !f.home); if (!fo.length && !h.n.length) return print("(empty)", "dim"); fo.forEach(f => print(f.name + "/", "dir")); h.n.forEach(f => print(f.name)); }, // Downloads and Documents are not listed on the Desktop; cd Downloads still works
@@ -278,7 +289,8 @@ export default {
         const p = a.replace(/^"|"$/g, ""), i = p.lastIndexOf("/"), dir = i < 0 ? cwd : resolveDir(i === 0 ? "/" : p.slice(0, i)), nm = p.slice(i + 1);
         if (dir === undefined) return print(`No folder "${p.slice(0, i)}".`, "err");
         const f = files().find(x => (x.parent || null) === dir && x.name.toLowerCase() === nm.toLowerCase());
-        if (!f || !/\.vsh$/i.test(f.name)) return print(`No .vsh shortcut at "${p}".`, "err");
+        if (f && /\.vexe$/i.test(f.name)) { await sys.runVexe(f.id); return print(`Started ${f.name} (if it asked you something, answer it in the window).`, "dim"); } // a .vexe program
+        if (!f || !/\.vsh$/i.test(f.name)) return print(`No .vsh shortcut or .vexe program at "${p}".`, "err");
         const o = await sys.run(f.id);
         if (typeof o !== "string") print("That shortcut is already running.", "err"); else if (o) print(o); else print("Done.", "dim", false);
       },
@@ -289,6 +301,23 @@ export default {
         const f = files().find(x => (x.parent || null) === d && /^index\.html?$/i.test(x.name));
         if (!f) return print(`No index.html in ${n ? '"' + n + '"' : "this folder"}. Name the main page index.html, or use: execute <file.html>`, "err");
         sys.open("file", f.id); print(`Opened the website in ${pathOf(d)}`);
+      },
+      package: async a => { // a folder becomes one .vexe next to it (the OS shows a progress panel for a big folder)
+        const n = parseArgs(a)[0], d = n ? resolveDir(n) : cwd;
+        if (d === undefined) return print(`No folder "${n}".`, "err");
+        if (!d) return print("Name a folder to package. The Desktop itself can't be packaged.", "err");
+        const made = await sys.packVexe(d);
+        if (made) print(`Made ${made} next to the folder. Run it with: run ${made}`); else print("No .vexe was made (cancelled, or there is no start page in the folder). Look for the message on screen.", "err");
+      },
+      unpack: async a => { // a .vexe becomes a folder you can edit
+        const f = vexeFile(a); if (!f) return;
+        const made = await sys.unpackVexe(f.id); if (made) print(`Unpacked into the folder "${made}" next to ${f.name}.`);
+      },
+      details: async a => {
+        const f = vexeFile(a); if (!f) return;
+        const i = await sys.vexeInfo(f.id); if (i.error) return print(i.error, "err");
+        const mb = n => n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+        print(`${i.name}\nStart page: ${i.entry}\nFiles: ${i.files}\nSize: ${mb(i.size)} (the .vexe file itself is ${mb(i.packed)})\nMade: ${i.made ? new Date(i.made).toLocaleString() : "unknown"}\nMade in this OS: ${i.signed ? "yes (signed)" : "no, so it asks before it runs"}`);
       },
       touch: async a => {
         const n = parseArgs(a)[0]; if (!n) return print('Usage: touch <name>   (use "quotes" for names with spaces)', "err");
@@ -375,12 +404,14 @@ export default {
       }
     };
     cmds.time = cmds.date; cmds.open = cmds.execute; cmds.version = cmds.ver; cmds["system-update"] = cmds["sys-upd"];
-    const pool = { run: () => here().n.filter(x => /\.vsh$/i.test(x.name)).map(x => ({ name: x.name, kind: "shortcut" })), cd: () => here().f.map(x => ({ name: x.name, kind: "folder" })), cat: () => here().n.map(x => ({ name: x.name, kind: "file" })), edit: () => here().n.map(x => ({ name: x.name, kind: "file" })), rm: () => [...here().f.map(x => ({ name: x.name, kind: "folder" })), ...here().n.map(x => ({ name: x.name, kind: "file" }))], tree: () => here().f.map(x => ({ name: x.name, kind: "folder" })), touch: () => [], theme: () => ["dark", "light"].map(name => ({ name, kind: "" })), kill: () => sys.windows().map(w => ({ name: w.name, kind: "open" })) };
+    const pool = { run: () => here().n.filter(x => /\.(vsh|vexe)$/i.test(x.name)).map(x => ({ name: x.name, kind: /\.vexe$/i.test(x.name) ? "program" : "shortcut" })), cd: () => here().f.map(x => ({ name: x.name, kind: "folder" })), cat: () => here().n.map(x => ({ name: x.name, kind: "file" })), edit: () => here().n.map(x => ({ name: x.name, kind: "file" })), rm: () => [...here().f.map(x => ({ name: x.name, kind: "folder" })), ...here().n.map(x => ({ name: x.name, kind: "file" }))], tree: () => here().f.map(x => ({ name: x.name, kind: "folder" })), touch: () => [], theme: () => ["dark", "light"].map(name => ({ name, kind: "" })), kill: () => sys.windows().map(w => ({ name: w.name, kind: "open" })) };
+    pool.package = pool.vexe = () => here().f.map(x => ({ name: x.name, kind: "folder" }));
+    pool.unpack = pool.details = () => here().n.filter(x => /\.vexe$/i.test(x.name)).map(x => ({ name: x.name, kind: "program" }));
     pool.py = pool.python = () => here().n.filter(x => /\.py$/i.test(x.name)).map(x => ({ name: x.name, kind: "python" }));
     pool.js = pool.javascript = () => here().n.filter(x => /\.js$/i.test(x.name)).map(x => ({ name: x.name, kind: "javascript" }));
     pool.install = () => Object.keys(langList || {}).map(name => ({ name, kind: "language" }));
     pool.uninstall = () => Object.keys(installedLangs()).map(name => ({ name, kind: "installed" }));
-    cmds.lang = cmds.languages; cmds.website = cmds.site; pool.site = pool.website = () => here().f.map(x => ({ name: x.name, kind: "folder" }));
+    cmds.lang = cmds.languages; cmds.website = cmds.site; cmds.vexe = cmds.package; pool.site = pool.website = () => here().f.map(x => ({ name: x.name, kind: "folder" }));
     const segOf = v => v.slice(v.lastIndexOf("|") + 1).trim();
     const suggest = () => { // works on the part after the last |; ghost text for the best match (Tab accepts it); the others are clickable
       if (inputWait) { gh.innerHTML = ""; sg.innerHTML = ""; cands = []; return; } // no command suggestions while a program is asking for input
