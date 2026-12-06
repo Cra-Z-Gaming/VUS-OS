@@ -1,3 +1,15 @@
+12.6.2026 2:41 AM
+- New: you can drop a whole folder from your computer onto the Desktop, onto a folder icon or into an open folder window. It keeps everything inside it, including sub-folders and empty ones. If a folder with that name is already there, the new one gets a number, like Photos (2). A short message tells you how many files were added.
+- New: when you drop or move two or more files at once, a question appears first: Add all files (or Move all files), Add as a folder (or Move as a folder), or Cancel. The spot where you let go is remembered while the question is open. "As a folder" makes a new folder there, puts everything inside it and lets you type its name right away. Cancel leaves everything where it was.
+- Settings > System > Files > "Ask what to do with several files" turns that question off. With it off, several files are added or moved straight away, the way they were before.
+
+12.6.2026 2:07 AM
+- Fixed: files now land where you let go. Dragging a file out of a folder window onto the Desktop puts it at the spot under the pointer (it used to go to the first free place on the left). Files dragged in from your computer onto the Desktop also land under the pointer, several files stack down from there. Dropping files from your computer onto a folder icon (on the Desktop or in a folder window) puts them inside that folder, and dropping them on any part of an open folder window, including its sidebar, puts them in that folder.
+
+12.5.2026 9:30 PM
+- New: click and key sounds. A soft sound plays on every mouse click and every key press, and the pitch changes a little each time so it never sounds the same. They are on by default. Settings > Cursor > Sounds has an on/off switch, a volume slider, a Test button and "Choose..." (your own .wav, .mp3 or .ogg of 3 seconds or less) for the mouse and for the keyboard, plus "Use default" to go back.
+- The two default sounds are files in the repo (the new sounds folder: mouseclick.wav and keyclick.wav). The OS downloads each one once and keeps it, so they work offline. Until they are downloaded a small built-in beep plays.
+
 12.5.2026 8:56 PM
 - Fixed: while a .vexe was running, its files could show up when you searched in Explorer from This PC, and in the file list the Terminal sees. They no longer do.
 - TEST-CHECKLIST.md has a new section 8 with a short list of things to try for today's changes.

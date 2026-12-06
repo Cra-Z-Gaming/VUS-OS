@@ -371,7 +371,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 // ===================== CONFIG =====================
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
-const OS_VERSION = "12.5.2026 8:56 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.6.2026 2:41 AM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -394,7 +394,8 @@ const keysOn = g => { const s = getSettings(); return !!(s.keys && s[g]); }; // 
 function blog(t) { const l = $("#bootLog"); if (!l) return; const d = document.createElement("div"); d.textContent = t; l.appendChild(d); while (l.children.length > 4) l.firstChild.remove(); } // boot screen log line
 const GUEST = sessionStorage.getItem("vos_guest") === "1", NS = GUEST ? "vosg" : "vos2"; // Guest = separate storage, your real data is never loaded
 const LS = (k, d) => { try { const v = JSON.parse(localStorage.getItem(NS + "_" + k)); return v ?? d; } catch { return d; } };
-const save = (k, v) => localStorage.setItem(NS + "_" + k, JSON.stringify((k === "files" || k === "folders") && Array.isArray(v) ? v.filter(x => !(x && typeof x.id === "string" && x.id.startsWith("vx:"))) : v)); // a running .vexe is listed only in memory (VXF / VXD), so it is never saved
+const SND = { cfg: null, buf: { mouse: null, key: null }, ctx: null, failed: false }; // click and key sounds (see "----- Click and key sounds")
+const save = (k, v) => { if (k === "settings") SND.cfg = null; localStorage.setItem(NS + "_" + k, JSON.stringify((k === "files" || k === "folders") && Array.isArray(v) ? v.filter(x => !(x && typeof x.id === "string" && x.id.startsWith("vx:"))) : v)); }; // a running .vexe is listed only in memory (VXF / VXD), so it is never saved
 const esc = s => (s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const key = a => a.name + "|" + a.url;
 const isNative = a => a.type === "native" || /\.js(\?|$)/.test(a.url || "");
@@ -498,7 +499,7 @@ $("#up").onchange = e => { addFiles(e.target.files, upDir); e.target.value = "";
 $("#upd").onchange = e => { addFiles(e.target.files, upDir, true); e.target.value = ""; };
 $("#upz").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (f) await importZip(f, upDir); };
 $("#desktop").addEventListener("dragover", e => e.preventDefault());
-$("#desktop").addEventListener("drop", e => { e.preventDefault(); addFiles(e.dataTransfer.files, null); });
+$("#desktop").addEventListener("drop", e => { e.preventDefault(); const t = dropTarget(e); dropIn(e.dataTransfer, t.dir, t.dir === null ? { x: e.clientX, y: e.clientY } : null); }); // a folder icon, sidebar entry or Explorer window under the pointer gets the files; the bare desktop keeps them where you let go
 let deskHidden = null;
 $("#showdesk").onclick = () => {
   if (deskHidden) { // second click: bring back the windows it hid
@@ -1082,13 +1083,55 @@ async function removeFiles(ids, hard) { // many files at once: to the Recycle Bi
   if (hard) for (const f of gone) await dbDel(f.id, "files"); else binAdd(gone.map(f => ({ ...f, del: Date.now() })), []);
   save("files", m.filter(f => !set.has(f.id))); renderIcons();
 }
-async function addFiles(list, parent = null, rel = false) {
+async function addFiles(list, parent = null, rel = false, at = null) { // at = { x, y }: the pointer, when files are dropped on the desktop
   list = Array.from(list); // copy first: the input is cleared right after
+  const made = [];
   for (const f of list) {
     let p = parent;
     if (rel && f.webkitRelativePath) { const parts = f.webkitRelativePath.split("/"); parts.pop(); p = ensureFolders(parent, parts); }
-    await putFile(newId(), uniqueName(f.name, null, p), f, p);
+    const id = newId(); if (await putFile(id, uniqueName(f.name, null, p), f, p) && p === parent) made.push("file:" + id);
   }
+  if (at && parent === null && made.length) { placeAt(made, at.x, at.y); renderIcons(); } // dropped on the desktop: the icons land where you let go
+}
+// ----- several items at once: ask first. "All" puts each one there on its own, "as a folder" makes a new folder there and puts everything inside it, Cancel leaves things as they were. Settings > System > Files turns the question off -----
+async function askMulti(n, verb) { // -> "all" | "folder" | null
+  const mv = verb === "move", c = await winDialog(n + " items. How do you want to " + (mv ? "move" : "add") + " them?\n\n" + (mv ? "Move all files: each one goes there on its own.\nMove as a folder: a new folder is made there and everything goes inside it.\nCancel: everything stays where it was." : "Add all files: each one goes there on its own.\nAdd as a folder: a new folder is made there and everything goes inside it.\nCancel: nothing is added."), [[mv ? "Move all files" : "Add all files", "all"], [mv ? "Move as a folder" : "Add as a folder", "folder"], ["Cancel", false]], (mv ? "Move " : "Add ") + n + " items");
+  return c || null;
+}
+function newFolderIn(dir) { const f = { id: newId(), name: uniqueName("New folder", null, dir, folders()), parent: dir, saved: false }; save("folders", [...folders(), f]); return f.id; }
+// ----- files and folders dropped in from the computer -----
+const dirEntries = en => new Promise((res, rej) => { const rd = en.createReader(), all = []; const next = () => rd.readEntries(b => { if (!b.length) res(all); else { all.push(...b); next(); } }, rej); next(); }); // readEntries hands over about 100 at a time, so ask again until it is empty
+async function walkEntry(en, rel, out) { // everything inside a dropped folder: its files and sub-folders, as paths inside it
+  if (out.files.length + out.dirs.length > 20000) return;
+  if (en.isFile) out.files.push({ file: await new Promise((res, rej) => en.file(res, rej)), rel: rel + en.name });
+  else { out.dirs.push(rel + en.name); for (const c of await dirEntries(en)) await walkEntry(c, rel + en.name + "/", out); }
+}
+async function dropIn(dt, dir, at) { // dt = the drop's dataTransfer, dir = the folder it lands in (null = Desktop), at = { x, y } when it is the bare desktop
+  const tops = [...(dt.items || [])].filter(i => i.kind === "file").map(i => ({ en: i.webkitGetAsEntry ? i.webkitGetAsEntry() : null, f: i.getAsFile() })); // read now: the items stop working once the drop handler returns
+  const list = tops.length ? tops : Array.from(dt.files || []).map(f => ({ en: null, f }));
+  if (!list.length) return;
+  let into = dir, how = "all";
+  if (list.length > 1 && getSettings().askMulti !== false) { how = await askMulti(list.length, "add"); if (!how) return; }
+  if (how === "folder") into = newFolderIn(dir);
+  const made = []; let total = 0, folderDropped = false;
+  for (const t of list) {
+    if (t.en && t.en.isDirectory) { // a whole folder: make it, then everything inside it
+      folderDropped = true;
+      const out = { files: [], dirs: [] }, top = { id: newId(), name: uniqueName(t.en.name, null, into, folders()), parent: into, saved: false };
+      save("folders", [...folders(), top]); if (into === dir) made.push("folder:" + top.id);
+      for (const c of await dirEntries(t.en)) await walkEntry(c, "", out);
+      for (const d of out.dirs) ensureFolders(top.id, d.split("/"));
+      for (const x of out.files) { const parts = x.rel.split("/"), nm = parts.pop(), p = ensureFolders(top.id, parts); if (await putFile(newId(), uniqueName(nm, null, p), x.file, p)) total++; }
+    } else {
+      const f = t.f || (t.en && t.en.isFile ? await new Promise((res, rej) => t.en.file(res, rej)) : null); if (!f) continue;
+      const id = newId(); if (await putFile(id, uniqueName(f.name, null, into), f, into)) { total++; if (into === dir) made.push("file:" + id); }
+    }
+  }
+  if (how === "folder") { made.length = 0; made.push("folder:" + into); }
+  if (at && dir === null && made.length) placeAt(made, at.x, at.y); // dropped on the bare desktop: the icons land where you let go
+  renderIcons();
+  if (how === "folder") setTimeout(() => inlineRename(findIcon(null, "folder", into), "folder", into), 50); // name the new folder right away
+  if (folderDropped) notify("Added", total + " file" + (total === 1 ? " was" : "s were") + " added.");
 }
 const findIcon = (box, kind, id) => (box || document).querySelector(`.icon[data-kind="${kind}"][data-id="${id}"]`);
 async function newFile(ext, parent = null, box = null) {
@@ -1233,6 +1276,26 @@ function dropOnDesktop(group, dx, dy) {
   });
   save("pos", pos); renderIcons();
 }
+function placeAt(keys, x, y) { // desktop icons dropped at the pointer: the first takes the cell under it (centred on the pointer), the rest the free cells after it (down, then the next column)
+  const { cw, rh } = gridPx(), box = $("#icons"), P = 8, r0 = box.getBoundingClientRect();
+  const cols = Math.max(1, Math.floor((box.clientWidth - P) / cw)), rows = Math.max(1, Math.floor((box.clientHeight - P) / rh));
+  const pos = LS("pos", {}), moving = new Set(keys);
+  const taken = new Set([...box.children].filter(i => i.classList.contains("icon") && !moving.has(i.dataset.key) && pos[i.dataset.key]).map(i => pos[i.dataset.key].c + "," + pos[i.dataset.key].r));
+  let c = Math.min(Math.max(Math.round((x - r0.left - P - cw / 2) / cw), 0), cols - 1), r = Math.min(Math.max(Math.round((y - r0.top - P - rh / 2) / rh), 0), rows - 1);
+  for (const k of keys) {
+    while (c < cols && taken.has(c + "," + r)) { if (++r >= rows) { r = 0; c++; } }
+    if (c >= cols) break; // no room left: the desktop places the rest itself
+    taken.add(c + "," + r); pos[k] = { c, r };
+  }
+  save("pos", pos);
+}
+function dropTarget(e) { // where a file dragged in from the computer goes: a folder icon, a sidebar entry or the Explorer window under the pointer, else the desktop
+  const hit = document.elementFromPoint(e.clientX, e.clientY), win = hit && hit.closest(".win"), g = win && win.querySelector(".fx");
+  const fo = hit && hit.closest(".icon[data-kind=folder]"), side = hit && hit.closest("[data-drop]");
+  if (fo) return { dir: fo.dataset.id }; if (side) return { dir: side.dataset.drop || null };
+  if (g && g._dir !== undefined) return { dir: g._dir };
+  return { dir: null };
+}
 function dragGhost(group) { // a copy of the dragged icons that follows the pointer above every window, so you always see what you are dragging (the real icons stay put, dimmed; a window would clip or cover them)
   const shield = document.createElement("div"), layer = document.createElement("div"); // the shield covers the page so an app's iframe can't swallow the movement
   shield.style.cssText = "position:fixed;inset:0;z-index:2147483000;user-select:none;cursor:default";
@@ -1288,7 +1351,17 @@ function dragIcons(el, e) { // left-drag moves icons; clicking and right-clickin
     const target = folder ? folder.dataset.id : side ? side.dataset.drop || null : grid && grid._dir !== undefined ? grid._dir : hit && !hit.closest(".win") && hit.closest("#desktop") ? null : undefined;
     if (target !== undefined) {
       const mv = group.filter(i => i.dataset.kind !== "app" && i.dataset.id !== target && parentOf(i) !== target);
-      if (mv.length) { mv.forEach(i => moveTo(i.dataset.kind, i.dataset.id, target)); return; }
+      if (mv.length) {
+        const keys = mv.map(i => i.dataset.key), x = ev.clientX, y = ev.clientY; // where you let go is remembered while the question is open
+        const go = how => {
+          let dest = target, fid = null; if (how === "folder") { fid = newFolderIn(target); dest = fid; }
+          if (target === null && !free) placeAt(how === "folder" ? ["folder:" + fid] : keys, x, y); // from a folder window onto the desktop: it lands where you let go
+          mv.forEach(i => moveTo(i.dataset.kind, i.dataset.id, dest));
+          if (fid) setTimeout(() => inlineRename(findIcon(null, "folder", fid), "folder", fid), 50); // name the new folder right away
+        };
+        if (mv.length > 1 && getSettings().askMulti !== false) askMulti(mv.length, "move").then(how => how && go(how)); else go("all"); // Cancel: nothing moves, the files stay where they were
+        return;
+      }
       if (!(free && target === null)) return; // already lives there
     }
     if (free) dropOnDesktop(group, dx, dy);
@@ -1383,7 +1456,7 @@ async function loadSys2() {
     if (!r.ok) throw new Error(r.status);
     sysTree = (await r.json()).tree.filter(x => x.type === "blob" && !x.path.split("/").some(s => s[0] === ".")).map(x => ({ path: x.path, size: x.size || 0 }));
   } catch (e) { // offline or rate-limited: show the files we know about
-    sysTree = ["index.html", "upd.txt", "apps/notes.js", "apps/gallery.js", "apps/calculator.js", "apps/clock.js", "apps/Terminal/terminal.js", "languages/list.json", "languages/python.js", "languages/javascript.js"].map(p => ({ path: p, size: 0 }));
+    sysTree = ["index.html", "upd.txt", "apps/notes.js", "apps/gallery.js", "apps/calculator.js", "apps/clock.js", "apps/Terminal/terminal.js", "sounds/mouseclick.wav", "sounds/keyclick.wav", "languages/list.json", "languages/python.js", "languages/javascript.js"].map(p => ({ path: p, size: 0 }));
   }
   return sysTree;
 }
@@ -1766,7 +1839,7 @@ function explorer(root, os, dir0) {
   };
   root.oncontextmenu = e => { if (e.target.closest(".icon")) return; e.preventDefault(); ctx(e, isVirt() ? (inVM() && cur.loc === "sys" ? [["New file...", () => vmNewFile(cur.sp)], ["Refresh", draw]] : [["Refresh", draw]]) : newMenu(here(), grid)); };
   grid.ondragover = e => e.preventDefault();
-  grid.ondrop = e => { e.preventDefault(); e.stopPropagation(); if (!isVirt()) addFiles(e.dataTransfer.files, here()); };
+  grid.ondrop = e => { e.preventDefault(); e.stopPropagation(); if (!isVirt()) { const fo = e.target.closest && e.target.closest(".icon[data-kind=folder]"); dropIn(e.dataTransfer, fo ? fo.dataset.id : here(), null); } }; // dropped on a folder icon: into that folder
   grid.addEventListener("click", e => { const h = e.target.closest("[data-sort]"); if (!h) return; const k = h.dataset.sort, c = LS("fxsort", { k: "name", dir: 1 }); save("fxsort", c.k === k ? { k, dir: -c.dir } : { k, dir: 1 }); draw(); });
   marquee(grid);
   draw();
@@ -2749,7 +2822,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     },
     system: () => {
       const s = getSettings();
-      return `<h2>System</h2><h3>Multitasking</h3><label>Snap windows to screen edges<input type="checkbox" data-k="snap" ${s.snap ? "checked" : ""}></label><p>Drag a window to the left or right edge for half the screen, or to the top edge to maximize it.</p>
+      return `<h2>System</h2><h3>Multitasking</h3><label>Snap windows to screen edges<input type="checkbox" data-k="snap" ${s.snap ? "checked" : ""}></label><p>Drag a window to the left or right edge for half the screen, or to the top edge to maximize it.</p><h3>Files</h3><label>Ask what to do with several files<input type="checkbox" data-k="askMulti" ${s.askMulti !== false ? "checked" : ""}></label><p>When you drop or move two or more files at once, you choose: put them all there, put them in a new folder, or cancel.</p>
         <label>Remember each app's window size and position<input type="checkbox" data-k="rememberWin" ${s.rememberWin ? "checked" : ""}></label>
         <h3>Keyboard shortcuts</h3><label>Enable keyboard shortcuts<input type="checkbox" data-k="keys" ${s.keys ? "checked" : ""}></label><label>File shortcuts (Ctrl+C/X/V/A, Delete or Alt+Backspace, F2)<input type="checkbox" data-k="keysFile" ${s.keysFile ? "checked" : ""}></label><label>Editor shortcuts (Ctrl+S and Ctrl+O in Notepad, Ctrl+S in the shortcut editor)<input type="checkbox" data-k="keysEdit" ${s.keysEdit ? "checked" : ""}></label><p>The master switch turns all of these off, plus the lock key. Basic keys like Esc and Enter in dialogs always work.</p>
         <h3>About</h3><label>Site name<input type="text" data-k="site" value="${esc(s.site)}" maxlength="40"></label><button data-act="diag">Copy diagnostic info</button> <button data-act="rstset">Reset settings</button><p>Diagnostic info (version, browser, storage, settings and recent errors, but no files or passwords) is copied so you can paste it when reporting a problem. Reset settings keeps your files and apps.</p>
@@ -2786,7 +2859,8 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
       else if (m === "cross") body = `<h3>Crosshair</h3><p>Choose which lines to show.</p>${ck("Up", "chUp")}${ck("Down", "chDown")}${ck("Left", "chLeft")}${ck("Right", "chRight")}${rg("Thickness", "chW", 1, 10)}${rg("Length", "chLen", 1, 80)}${rg("Gap in the middle", "chGap", 0, 40)}${cl("Color", "chColor")}${ck("Thin outline (easier to see on any background)", "chOutline")}`;
       else if (m === "image") body = `<h3>Your image</h3><label>Image<span><button data-act="curimg">${s.cursorImg ? "Change..." : "Choose..."}</button> ${s.cursorImg ? '<button data-act="curimgrm">Remove</button>' : ""}</span></label>${rg("Size", "cursorSize", 8, 96)}<label>Click point<select data-k="cursorHot">${opts([["tl", "Top-left corner"], ["c", "Center"]], s.cursorHot)}</select></label>${s.cursorImg ? "" : "<p>No image chosen yet, so the classic arrow is shown.</p>"}`;
       else if (m !== "default") body = `<h3>Look</h3>${cl("Color", "cursorColor")}${rg("Size", "cursorSize", 8, 96)}`;
-      return `<h2>Cursor</h2><label>Cursor<select data-k="cursorMode" data-r="1">${opts([["default", "Default (the normal cursor)"], ["circle", "Circle (custom)"], ["cross", "Crosshair (custom)"], ["arrow", "Classic arrow"], ["pointer", "Pointer"], ["dot", "Dot"], ["target", "Target"], ["diamond", "Diamond"], ["image", "Your own image"]], m)}</select></label>${m === "default" ? "<p>The normal cursor of your computer. Pick another one to have VUS-OS draw it.</p>" : "<p>VUS-OS draws this cursor. Inside an app's own page the normal cursor shows, and window edges and text boxes keep theirs.</p>"}${body}${m === "default" ? "" : '<button data-act="currst">Reset cursor settings</button>'}`;
+      const sf = (n, kind) => { const o = sndK(kind), cus = s[o.cus]; return `<label>${n} sound<input type="checkbox" data-k="${o.on}" ${s[o.on] ? "checked" : ""}></label>${rg(n + " volume", o.vol, 0, 100, "%")}<label>${n} sound file<span><button data-act="sndpick" data-i="${kind}">${cus ? "Change..." : "Choose..."}</button> ${cus ? '<button data-act="sndrst" data-i="' + kind + '">Use default</button> ' + esc(cus) : "(default sound)"} <button data-act="sndtest" data-i="${kind}">Test</button></span></label>`; };
+      return `<h2>Cursor</h2><label>Cursor<select data-k="cursorMode" data-r="1">${opts([["default", "Default (the normal cursor)"], ["circle", "Circle (custom)"], ["cross", "Crosshair (custom)"], ["arrow", "Classic arrow"], ["pointer", "Pointer"], ["dot", "Dot"], ["target", "Target"], ["diamond", "Diamond"], ["image", "Your own image"]], m)}</select></label>${m === "default" ? "<p>The normal cursor of your computer. Pick another one to have VUS-OS draw it.</p>" : "<p>VUS-OS draws this cursor. Inside an app's own page the normal cursor shows, and window edges and text boxes keep theirs.</p>"}${body}${m === "default" ? "" : '<button data-act="currst">Reset cursor settings</button>'}<h3>Sounds</h3><p>A small sound plays on every click and key press. The pitch changes a little each time. Your own sound can be a .wav, .mp3 or .ogg of 3 seconds or less.</p>${sf("Mouse click", "mouse")}${sf("Key press", "key")}`;
     },
     taskbar: () => {
       const s = getSettings();
@@ -2825,6 +2899,9 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     else if (d.act === "curimg") pickFitted(64, u => { set({ cursorImg: u, cursorMode: "image" }); draw(); });
     else if (d.act === "curimgrm") { set({ cursorImg: "" }); draw(); }
     else if (d.act === "currst") { set({ ...CURSOR_DEFAULTS }); draw(); }
+    else if (d.act === "sndpick") sndPick(d.i).then(draw);
+    else if (d.act === "sndrst") sndReset(d.i).then(draw);
+    else if (d.act === "sndtest") sndPlay(d.i, true);
     else if (d.act === "aicon") pickFitted(96, u => { setAppIcon(d.i, u); draw(); });
     else if (d.act === "aireset") { setAppIcon(d.i, ""); draw(); }
     else if (d.act === "lkkey") { t.textContent = "Press a key..."; captureKey(k => { if (k) set({ lockKey: k }); draw(); }); }
@@ -2954,7 +3031,56 @@ const WHATSNEW = { builtin: 1, single: 1, name: "What's new", icon: "svg:info", 
   root.innerHTML = `<div class="pad"><h2>What's new</h2><p style="font-size:12px;color:var(--mute)">You have Version-${esc(OS_VERSION)}</p>` + (list.length ? list.map(e => { const t = verTime(e.v), tag = t === me ? "Installed" : t > me ? "Newer than yours" : ""; return `<div style="border-top:1px solid var(--bd);padding-top:10px"><b>Version-${esc(e.v)}</b>${tag ? ` <span style="font-size:11px;color:var(--ac2)">${tag}</span>` : ""}${e.notes.map(n => `<p style="font-size:13px;margin-top:4px">• ${esc(n)}</p>`).join("")}</div>`; }).join("") : '<p style="font-size:13px">The update log could not be loaded. Connect to the internet once and it will be saved for offline use.</p>') + "</div>";
 }};
 const CURSOR_DEFAULTS = { cursorMode: "default", cursorColor: "#ffffff", cursorSize: 24, cursorImg: "", cursorHot: "tl", cirR: 12, cirFill: "#ffffff", cirNoFill: false, cirAlpha: 100, cirW: 2, cirStroke: "#000000", cirNoStroke: false, chUp: true, chDown: true, chLeft: true, chRight: true, chW: 2, chLen: 14, chGap: 0, chColor: "#ffffff", chOutline: true }; // Settings > Cursor. "default" = the normal cursor, so new users see no change
-const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, dnd: false, showIcons: true, ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
+const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, dnd: false, showIcons: true, askMulti: true, sndMouse: true, sndKey: true, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
+// ----- Click and key sounds: one mouse click sound and one key sound. The two files (sounds/mouseclick.wav and sounds/keyclick.wav in the repo, listed in C:\System) are fetched once and kept in the OS, so they work offline; until then a built-in beep plays. The pitch changes a little on every play so it doesn't sound repetitive. Settings > Cursor: on / off, volume and your own sound for each -----
+const SND_FILES = { mouse: "sounds/mouseclick.wav", key: "sounds/keyclick.wav" }, SND_MAXSEC = 3, SND_MAXBYTES = 1.5e6;
+const sndK = k => k === "mouse" ? { on: "sndMouse", vol: "sndMouseVol", cus: "sndMouseCus" } : { on: "sndKey", vol: "sndKeyVol", cus: "sndKeyCus" };
+const sndDecode = async b => new OfflineAudioContext(1, 1, 44100).decodeAudioData(await b.arrayBuffer()); // an offline context decodes without waiting for a click, so the browser shows no warning
+function sndSynth(kind) { // the built-in beep, used until the real file has been fetched (or when it can't be)
+  const sr = 44100, n = Math.floor(sr * (kind === "mouse" ? 0.05 : 0.035)), b = new OfflineAudioContext(1, n, sr).createBuffer(1, n, sr), d = b.getChannelData(0), f = kind === "mouse" ? 900 : 1800;
+  for (let i = 0; i < n; i++) { const t = i / sr; d[i] = Math.exp(-t * (kind === "mouse" ? 90 : 150)) * (0.55 * Math.sin(2 * Math.PI * f * t) + 0.45 * (Math.random() * 2 - 1)) * 0.6; }
+  return b;
+}
+async function sndLoad(kind) { // your own sound if you chose one, else the saved default, else fetch the default from the repo (once, and again after an OS update)
+  const o = sndK(kind), cus = getSettings()[o.cus] ? await dbGet("snd:" + kind + ":cus", "files") : null;
+  if (cus) try { return await sndDecode(cus); } catch { /* fall back to the default */ }
+  let b = await dbGet("snd:" + kind + ":def", "files");
+  if (!b || LS("sndVer", "") !== OS_VERSION) {
+    try { const r = await fetch(OS_REPO + SND_FILES[kind], { cache: "no-cache" }); if (r.ok) { b = await r.blob(); await dbSet("snd:" + kind + ":def", b, "files"); } else SND.failed = true; } catch { SND.failed = true; }
+  }
+  if (b) try { return await sndDecode(b); } catch { /* a bad copy: use the beep */ }
+  return null;
+}
+async function sndInit() { SND.failed = false; for (const k of ["mouse", "key"]) SND.buf[k] = (await sndLoad(k)) || sndSynth(k); if (!SND.failed) save("sndVer", OS_VERSION); }
+function sndPlay(kind, force) { // force = the Test button, which plays even when the sound is off
+  if (!SND.cfg) SND.cfg = getSettings();
+  const o = sndK(kind), b = SND.buf[kind]; if (!b || (!force && !SND.cfg[o.on])) return;
+  try {
+    const c = SND.ctx || (SND.ctx = new (window.AudioContext || window.webkitAudioContext)()); if (c.state === "suspended") c.resume();
+    const src = c.createBufferSource(), g = c.createGain(), v = Math.max(0, Math.min(100, +SND.cfg[o.vol])) / 100;
+    src.buffer = b; src.playbackRate.value = (kind === "key" ? 0.9 : 0.94) + Math.random() * (kind === "key" ? 0.2 : 0.12); // a slightly different pitch every time
+    g.gain.value = v * v; // a curve, so the low end of the slider is still quiet
+    src.connect(g); g.connect(c.destination); src.start();
+  } catch { /* no audio on this computer */ }
+}
+function sndPick(kind) { // choose your own short sound for the mouse or the keyboard
+  return new Promise(res => {
+    const i = document.createElement("input"); i.type = "file"; i.accept = "audio/*"; i.oncancel = () => res();
+    i.onchange = async () => {
+      const f = i.files[0]; if (!f) return res();
+      if (f.size > SND_MAXBYTES) { await winAlert("That file is " + fmt(f.size) + ". Please pick a short sound under " + fmt(SND_MAXBYTES) + "."); return res(); }
+      let b; try { b = await sndDecode(f); } catch { await winAlert("That file couldn't be read as a sound. Try a .wav, .mp3 or .ogg file."); return res(); }
+      if (b.duration > SND_MAXSEC) { await winAlert("That sound is " + b.duration.toFixed(1) + " seconds long. A click sound should be " + SND_MAXSEC + " seconds or less."); return res(); }
+      await dbSet("snd:" + kind + ":cus", f, "files"); save("settings", { ...getSettings(), [sndK(kind).cus]: f.name });
+      SND.buf[kind] = b; sndPlay(kind, true); res();
+    };
+    i.click();
+  });
+}
+async function sndReset(kind) { await dbDel("snd:" + kind + ":cus"); save("settings", { ...getSettings(), [sndK(kind).cus]: "" }); SND.buf[kind] = (await sndLoad(kind)) || sndSynth(kind); sndPlay(kind, true); }
+document.addEventListener("pointerdown", e => { if (e.pointerType === "mouse") sndPlay("mouse"); }, true);
+document.addEventListener("keydown", e => { if (!e.repeat) sndPlay("key"); }, true); // holding a key down plays one sound, not a machine gun
+sndInit();
 let bgUrl = null;
 async function applyTheme() {
   const s = getSettings(), r = document.documentElement.style; applyCursor();
