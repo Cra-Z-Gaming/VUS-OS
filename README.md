@@ -10,7 +10,7 @@ why use VUS-OS?
 - cuz why not?
 
 ## New Features
-(Requested by a user.)
+(Requested by a TikTok user. Cursor speed is the only part not built yet.)
 
 - **Custom app icons**: change the icon of any built-in or installed app (Settings > Apps > App icons)
 - **Custom cursor**: see "Cursor options" below
