@@ -371,7 +371,8 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 // ===================== CONFIG =====================
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
-const OS_VERSION = "12.6.2026 2:41 AM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
+const OS_VERSION = "12.8.2026 9:42 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -399,6 +400,66 @@ const save = (k, v) => { if (k === "settings") SND.cfg = null; localStorage.setI
 const esc = s => (s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const key = a => a.name + "|" + a.url;
 const isNative = a => a.type === "native" || /\.js(\?|$)/.test(a.url || "");
+
+// ----- Download hosts: GitHub (raw.githubusercontent.com) and jsDelivr (cdn.jsdelivr.net) hold the same repo files, so every download of a repo file (apps, OS files, languages, sounds) goes through dlGet() and neither host is needed on its own. The rules: when one host doesn't answer and the other one does, the other one is used for the rest of the session (DL.cur); when that one stops answering, the first is tried again, and so on. When BOTH don't answer, the download stops with an error and nothing is tried again for a few seconds (DL.down). A missing file (404 or 410) is not a host failure; a 403, 429, 5xx, silence or a block page is. jsDelivr can be up to 12 hours behind GitHub, so its older copy is never installed over a newer one (see staleCdn, latestOs, updateOS). An app's own url never changes (key(a) = name|url is its identity); only the link that is fetched does.
+const DL_HEAD_MS = 10000, DL_BODY_MS = 60000, DL_COOL_MS = 10000; // how long a host gets to start answering, to send the whole file, and how long downloads stay stopped after both hosts failed
+const DL = { cur: null, down: 0, src: new Map() }; // src: which host gave each app's latest download, by app name // cur: the host tried first once a host has failed ("raw" = GitHub, "cdn" = jsDelivr), null while nothing has failed; down: when both hosts last failed
+try { const h = sessionStorage.getItem(NS + "_dlHost"); if (h === "raw" || h === "cdn") DL.cur = h; } catch { /* no session storage here: the choice just isn't kept over a reload */ }
+addEventListener("online", () => { DL.down = 0; }); // the network is back: downloads may start again at once
+function repoParts(u) { // a raw.githubusercontent.com or cdn.jsdelivr.net/gh link taken apart, or null for any other link
+  u = String(u || "");
+  let m = /^https:\/\/raw\.githubusercontent\.com\/([^/?#]+)\/([^/?#]+)\/(?:refs\/(?:heads|tags)\/)?([^/?#]+)\/([^?#]+)(\?[^#]*)?(?:#.*)?$/.exec(u); const raw = !!m;
+  if (!m) m = /^https:\/\/cdn\.jsdelivr\.net\/gh\/([^/?#@]+)\/([^/?#@]+)@([^/?#]+)\/([^?#]+)(\?[^#]*)?(?:#.*)?$/.exec(u);
+  return m ? { user: m[1], repo: m[2], ref: m[3], path: m[4], q: m[5] || "", raw } : null;
+}
+const rawBase = p => "https://raw.githubusercontent.com/" + p.user + "/" + p.repo + "/" + p.ref + "/", cdnBase = p => "https://cdn.jsdelivr.net/gh/" + p.user + "/" + p.repo + "@" + p.ref + "/";
+const isRepo = u => /^https:\/\/(?:raw\.githubusercontent\.com\/|cdn\.jsdelivr\.net\/gh\/)/.test(String(u || "")); // a file in a GitHub repo, linked at either host
+const OS_BASES = (() => { const p = repoParts(OS_REPO + "x"); return [OS_REPO, rawBase(p), cdnBase(p)]; })(); // every way a link to the OS repo's files can start (the VM uses this to swap in edited files)
+const osPath = u => { const b = OS_BASES.find(x => String(u).startsWith(x)); return b ? decodeURIComponent(String(u).slice(b.length).split(/[?#]/)[0]) : null; }; // "apps/notes.js" for a link to that file in the OS repo, else null
+const dlFirst = u => (osPath(u) !== null || u === APPS_JSON) ? OS_FIRST : "cdn"; // the host a link tries first while nothing has failed: the OS's own files try OS_FIRST, apps from apps.json try jsDelivr
+function dlNote(t) { errLog.push(new Date().toLocaleTimeString() + " Downloads: " + t); if (errLog.length > 20) errLog.shift(); } // shows up in "Copy diagnostic info"
+function dlSet(h) { // use this host first from now on
+  if (DL.cur === h) return; DL.cur = h; try { sessionStorage.setItem(NS + "_dlHost", h); } catch { /* not kept over a reload */ }
+  const to = h === "cdn" ? "jsDelivr" : "GitHub"; dlNote((h === "cdn" ? "GitHub" : "jsDelivr") + " didn't answer, using " + to + " from now on"); blog(to + " will be used for downloads");
+}
+async function dlTry(url, o) { // one try on one link: the body (o.as: "text" (default), "json", "blob" or "buffer"), or an Error with .status (the HTTP code, 0 = no answer) and .soft (true = the host answered but doesn't have the file, so the host itself is fine)
+  const bad = (msg, status, soft) => Object.assign(new Error(msg), { status, soft: !!soft }), ctl = new AbortController(), out = o.signal, stop = () => ctl.abort(); let timer = 0, late = false;
+  const arm = ms => { clearTimeout(timer); timer = setTimeout(() => { late = true; ctl.abort(); }, ms); };
+  if (out) { if (out.aborted) throw bad("Stopped", 0); out.addEventListener("abort", stop); }
+  try {
+    arm(o.ms || DL_HEAD_MS);
+    const r = await fetch(url, o.cache ? { signal: ctl.signal, cache: o.cache } : { signal: ctl.signal });
+    if (!r.ok) throw bad("HTTP " + r.status, r.status, r.status === 404 || r.status === 410);
+    arm(o.bodyMs || DL_BODY_MS);
+    const v = await (o.as === "json" ? r.json() : o.as === "blob" ? r.blob() : o.as === "buffer" ? r.arrayBuffer() : r.text());
+    if (o.check && !(await o.check(v))) throw bad("Not the file that was asked for", 0, o.softCheck); // softCheck: a wrong file is not the host's fault
+    return v;
+  } catch (e) { throw e && e.status !== undefined ? e : bad(late ? "No answer in time" : (e && e.message) || "Network error", 0); }
+  finally { clearTimeout(timer); if (out) out.removeEventListener("abort", stop); }
+}
+async function dlGet(url, o = {}) { // downloads one file. Repo files (see repoParts) go through GitHub and jsDelivr as described above; any other link gets one plain try. Options: as ("text" default, "json", "blob", "buffer"), cache (fetch cache mode, "no-cache" unless given), tail (a cache buster added to the GitHub link only), first ("raw" or "cdn": tried first while nothing has failed), ms / bodyMs (how long to wait), signal (to cancel), check(body) (false = not the right content), cdn: false (GitHub only)
+  const p = o.cdn === false ? null : repoParts(url);
+  if (!p) return dlTry(url + (o.tail || ""), o);
+  if (DL.down && Date.now() - DL.down < DL_COOL_MS) throw Object.assign(new Error("GitHub and jsDelivr both failed a moment ago"), { status: 0 });
+  const link = { raw: p.raw ? url : rawBase(p) + p.path + p.q, cdn: cdnBase(p) + p.path + p.q }, o2 = { ...o, cache: o.cache || "no-cache" };
+  const order = (DL.cur || o.first || dlFirst(url)) === "cdn" ? ["cdn", "raw"] : ["raw", "cdn"], bad = [], good = []; let last;
+  for (const h of order) {
+    try {
+      const v = await dlTry(link[h] + (h === "raw" ? o.tail || "" : ""), o2);
+      if (o.info) o.info.host = h; // tells the caller which host gave the file
+      if (bad.length) dlSet(h); // the other host didn't answer and this one did: this one from now on
+      DL.down = 0; return v;
+    } catch (e) {
+      if (o.signal && o.signal.aborted) throw e; // stopped on purpose, nothing is wrong with a host
+      last = e; (e.soft ? good : bad).push(h);
+    }
+  }
+  if (bad.length === order.length) { DL.down = Date.now(); dlNote("GitHub and jsDelivr both failed, downloads stop for a few seconds (" + last.message + ")"); } // both failed: stop
+  else if (bad.length) dlSet(good[0]); // one said "not found", the other didn't answer at all: the one that answered is the one that works
+  throw last;
+}
+const dlLooksOk = u => /\.(?:js|json|txt)(?:[?#]|$)/i.test(String(u || "")) ? t => !/^\s*<(?:!doctype|html)\b/i.test(t) : null; // a web page sent by a filter instead of a script or text file is not the file (a check for dlGet)
+const osPageOk = t => /<title>/i.test(t) && /APPS_JSON/.test(t); // the download really is VUS-OS
 const COLORS = { green:["34,197,94","#4ade80"], blue:["59,130,246","#60a5fa"], amber:["245,158,11","#fbbf24"], rose:["244,63,94","#fb7185"], violet:["139,92,246","#a78bfa"], cyan:["6,182,212","#22d3ee"], lime:["132,204,22","#a3e635"], orange:["249,115,22","#fb923c"], red:["239,68,68","#f87171"], purple:["168,85,247","#c084fc"], black:["148,163,184","#cbd5e1"], white:["255,255,255","#f1f5f9"] };
 const solid = a => { const c = (COLORS[a.color] || COLORS.green)[0]; return c === "255,255,255" ? ["#e6e6e6", "#000"] : [`rgb(${c})`, "#fff"]; };
 const ln = d => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -438,11 +499,11 @@ const glyph = (a, s = ICON_PX[getSettings().iconSize] || 42) => { const ci = (LS
 let catalog = [...NATIVE];
 
 let catDone = false, catOk = false, addCatalog = () => {};
-function loadCatalog() { // 5s timeout; falls back to the last catalog that loaded
-  const add = d => ["apps", "tools"].forEach(cat => (d[cat] || []).forEach(a => { if (!a.name || !a.url || catalog.some(c => c.name === a.name)) return; catalog.push({ ...a, category: cat }); }));
+function loadCatalog() { // GitHub and jsDelivr, 9 s at most (see dlGet); falls back to the last catalog that loaded
+  const add = d => ["apps", "tools"].forEach(cat => (d[cat] || []).forEach(a => { if (!a.name || !a.url || catalog.some(c => c.name === a.name)) return; catalog.push({ ...a, category: cat, cdn: a.cdn !== false }); })); // cdn: tried on jsDelivr first (see dlGet); an apps.json entry can opt out with "cdn": false (GitHub only)
   addCatalog = add;
-  blog("Fetching apps.json"); const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
-  return fetch(APPS_JSON, { signal: ctl.signal }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { save("catalog", d); add(d); blog("apps.json: done"); catOk = true; return true; })
+  blog("Fetching apps.json"); const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000); // each host gets a few seconds (see dlGet)
+  return dlGet(APPS_JSON, { as: "json", first: OS_FIRST, ms: 3500, bodyMs: 8000, signal: ctl.signal, check: d => !!d && typeof d === "object" }).then(d => { save("catalog", d); add(d); blog("apps.json: done"); catOk = true; return true; })
     .catch(() => { const d = LS("catalog", null); if (d) add(d); blog("apps.json: offline, using saved copy"); return false; }).finally(() => { clearTimeout(t); catDone = true; });
 }
 
@@ -535,7 +596,7 @@ function openApp(app) {
   if (catalog.includes(app)) save("recentApps", [key(app), ...LS("recentApps", []).filter(k => k !== key(app))].slice(0, 6));
   const ex = app.single && [...wins.values()].find(w => w.app === app);
   if (ex) return toggle(ex.id);
-  if (!app.builtin && !isNative(app) && !/raw\.githubusercontent\.com/.test(app.url)) {
+  if (!app.builtin && !isNative(app) && !isRepo(app.url)) {
     window.open(app.url, "_blank", "noopener"); return; // external sites open in a new tab
   }
   const id = "w" + (++n), el = document.createElement("div");
@@ -718,6 +779,7 @@ function makeOS(app, win) {
       cfgGet: k => LS("langcfg", {})[k], cfgSet: (k, v) => { const m = LS("langcfg", {}); if (v === "" || v == null) delete m[k]; else m[k] = v; save("langcfg", m); }, // small settings kept for languages (git user name, email, token)
       // languages (Python etc.): the language file is kept in the same "code" store as app code, under the key lang|<id>; small info lives in localStorage
       langBase: () => OS_REPO + "languages/",
+      dl: (url, o) => dlGet(url, { check: isRepo(url) ? dlLooksOk(url) : null, ...o }), // download the way the OS does: a GitHub or jsDelivr repo link comes from whichever of the two answers
       langs: () => LS("langs", {}),
       langCode: id => dbGet("lang|" + id, "code"),
       langSave: async (id, code, info) => { if (!(await dbSet("lang|" + id, code, "code"))) return false; const m = LS("langs", {}); m[id] = info; save("langs", m); return true; },
@@ -742,26 +804,34 @@ const dbDel = async (k, st = "files") => { if (MEMDB) { MEMDB[st].delete(k); ret
 // App updates need no version numbers: a saved app is compared with the copy on GitHub and updated when the code differs.
 const metaAll = () => LS("meta", {});
 // inside the VM every app that has code can be edited, official ones too. An app inside the OS repo is edited as its own repo file (apps/notes.js); any other app is kept in the overlay as apps-edited/<name>.js or .html
-const vmAppPath = a => { const u = String(a.url || "").split(/[?#]/)[0]; return u.startsWith(OS_REPO) ? decodeURIComponent(u.slice(OS_REPO.length)) : "apps-edited/" + String(a.name).replace(/[^\w.\- ]/g, "_") + (isNative(a) ? ".js" : ".html"); };
+const vmAppPath = a => { const op = osPath(String(a.url || "")); return op !== null ? op : "apps-edited/" + String(a.name).replace(/[^\w.\- ]/g, "_") + (isNative(a) ? ".js" : ".html"); };
 const vmAppText = a => { if (!window.__VM) return null; const p = vmAppPath(a); return Object.prototype.hasOwnProperty.call(window.__VM.overlay, p) ? window.__VM.overlay[p] : null; }; // the edited code of an app, or null
-const vmApps = () => catalog.filter(a => !a.builtin && a.url && (isNative(a) || /raw\.githubusercontent\.com/.test(a.url)));
+const vmApps = () => catalog.filter(a => !a.builtin && a.url && (isNative(a) || isRepo(a.url)));
 // inside the VM every nested frame gets its own sandbox origin, so a hub app can't be written into its frame from here (contentDocument is null). It is handed over as srcdoc instead, with in-memory localStorage / sessionStorage put in front (the sandbox has no real ones)
 const VM_APP_PRE = '<script>(function(){function mk(){const m=new Map(),api={getItem:k=>m.has(String(k))?m.get(String(k)):null,setItem:(k,v)=>{m.set(String(k),String(v))},removeItem:k=>{m.delete(String(k))},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null};return new Proxy({},{get:(t,p)=>p==="length"?m.size:typeof p==="string"&&Object.prototype.hasOwnProperty.call(api,p)?api[p]:typeof p==="string"&&m.has(p)?m.get(p):undefined,set:(t,p,v)=>{if(typeof p==="string")m.set(p,String(v));return true},deleteProperty:(t,p)=>{m.delete(p);return true},has:(t,p)=>m.has(p),ownKeys:()=>[...m.keys()],getOwnPropertyDescriptor:(t,p)=>m.has(p)?{value:m.get(p),writable:true,enumerable:true,configurable:true}:undefined})}["localStorage","sessionStorage"].forEach(n=>{try{Object.defineProperty(window,n,{value:mk(),configurable:true,writable:true})}catch(e){}});try{var ck=new Map();Object.defineProperty(document,"cookie",{get:function(){return[...ck].map(function(e){return e[0]+"="+e[1]}).join("; ")},set:function(v){var p=String(v).split(";")[0],i=p.indexOf("=");if(i>0)ck.set(p.slice(0,i).trim(),p.slice(i+1).trim())},configurable:true})}catch(e){};["pushState","replaceState"].forEach(function(n){try{var o=history[n];history[n]=function(){try{return o.apply(history,arguments)}catch(e){}}}catch(e){}})})()<\/script>';
 const vmAppDoc = t => { t = String(t); const m = t.match(/<head[^>]*>|<html[^>]*>|<!doctype[^>]*>/i); return m ? t.slice(0, m.index + m[0].length) + VM_APP_PRE + t.slice(m.index + m[0].length) : VM_APP_PRE + t; };
+// ----- Apps from the repos come through dlGet (see "Download hosts" at the top): apps from apps.json try jsDelivr first, the OS's own apps (Notes, Terminal ...) try GitHub first, and the other host is used when the first one doesn't answer. An apps.json entry can say "cdn": false to use GitHub only.
+async function fetchApp(app, url, tail, opt) { // the text of an app file; throws when no host can give it. The ?t= tail goes to GitHub only (jsDelivr would ignore it)
+  const info = {}, text = await dlGet(url, { cache: opt && opt.cache, tail, cdn: !app || app.cdn !== false, check: dlLooksOk(url), info });
+  if (app) DL.src.set(app.name, info.host || "");
+  return text;
+}
 async function fetchTry(app, tail, opt) { // an app may name a second link (alt) in case its file was moved in the repo (Gallery: apps/OS/ or apps/); the first link stays the app's identity
   let err = new Error("fetch failed");
   for (const u of [app.url, app.alt].filter(Boolean)) {
-    try { const r = await fetch(u + tail, opt); if (r.ok) return r.text(); err = new Error(r.status); } catch (e) { err = e; }
+    try { return await fetchApp(app, u, tail, opt); } catch (e) { err = e; }
   }
   throw err;
 }
 async function fetchCode(app) {
   const ed = vmAppText(app); if (ed !== null) return ed; // inside the VM an edited copy wins over GitHub
-  return fetchTry(app, "", { cache: "no-cache" }); // always asks GitHub whether the file changed (cheap when it hasn't)
+  return fetchTry(app, "", { cache: "no-cache" }); // always asks the host whether the file changed (cheap when it hasn't)
 }
+const DL_STALE_MS = 24 * 3600000;
+const staleCdn = (app, m = metaAll()[app.name]) => !window.__VM && !!m && m.url === app.url && m.src !== "cdn" && DL.src.get(app.name) === "cdn" && Date.now() - m.date < DL_STALE_MS; // true = jsDelivr may be handing out something OLDER than the copy saved from GitHub less than a day ago
 async function saveCode(app, text) {
   if (!(await dbSet(app.name, text))) return;
-  const m = metaAll(); m[app.name] = { url: app.url, date: Date.now(), size: text.length }; save("meta", m);
+  const m = metaAll(); m[app.name] = { url: app.url, date: Date.now(), size: text.length, src: DL.src.get(app.name) || "" }; save("meta", m);
 }
 async function getCode(app) {
   const m = metaAll()[app.name];
@@ -771,7 +841,7 @@ async function getCode(app) {
   return text;
 }
 async function updateApp(app) { // on any failure the old saved copy stays
-  try { await saveCode(app, await fetchCode(app)); return true; } catch { return false; }
+  try { const text = await fetchCode(app); if (!staleCdn(app)) await saveCode(app, text); return true; } catch { return false; }
 }
 const cachedApps = () => Object.entries(metaAll()).map(([name, m]) => ({ app: catalog.find(a => a.name === name && a.url === m.url), m })).filter(x => x.app);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -783,9 +853,9 @@ const fetchFresh = async app => { // a copy that skips every cache (the ?t= make
 // so a difference is confirmed with a fresh copy before it counts as an update (this stops "false" updates).
 async function checkOne(x) {
   const saved = await dbGet(x.app.name), text = await fetchCode(x.app);
-  if (text === saved) return null;
+  if (text === saved || staleCdn(x.app, x.m)) return null;
   const fresh = await fetchFresh(x.app);
-  return fresh !== saved ? fresh : null;
+  return fresh !== saved && !staleCdn(x.app, x.m) ? fresh : null;
 }
 // Checks each saved app (4 at a time). Optional hooks: start(x), done(x, "same"|"updated"|"failed"), apply(x) saves an update, stop() cancels.
 async function checkApps(list = cachedApps(), h = {}) {
@@ -862,7 +932,10 @@ setInterval(() => { autoUpdate(false, true); remindUpdates(); }, 3600000); // fo
 let osLatest = null;
 async function latestOs(force) {
   if (osLatest && !force) return osLatest;
-  try { const r = await fetch(OS_REPO + "index.html", { cache: "no-cache" }); if (!r.ok) throw 0; const m = (await r.text()).match(/const OS_VERSION = "([^"]+)"/); osLatest = m ? m[1] : null; }
+  try {
+    const info = {}, m = (await dlGet(OS_REPO + "index.html", { check: osPageOk, info })).match(/const OS_VERSION = "([^"]+)"/);
+    osLatest = !m ? null : info.host === "cdn" && verTime(m[1]) < verTime(OS_VERSION) ? OS_VERSION : m[1]; // an older copy on jsDelivr is not an update
+  }
   catch { osLatest = null; }
   return osLatest;
 }
@@ -1450,13 +1523,16 @@ function ensureHome() { // makes Downloads and Documents the first time they are
 }
 let sysTree = null, sysP = null; // the OS's own files, listed from the repo once per page load
 function loadSys() { return sysTree ? Promise.resolve(sysTree) : sysP || (sysP = loadSys2()); }
+const SYS_LISTS = { // the same file list from either side
+  raw: async () => (await dlGet("https://api.github.com/repos/Cra-Z-Gaming/VUS-OS/git/trees/main?recursive=1", { as: "json" })).tree.filter(x => x.type === "blob").map(x => ({ path: x.path, size: x.size || 0 })),
+  cdn: async () => (await dlGet("https://data.jsdelivr.com/v1/packages/gh/Cra-Z-Gaming/VUS-OS@main?structure=flat", { as: "json" })).files.map(x => ({ path: x.name.slice(1), size: x.size || 0 }))
+};
 async function loadSys2() {
-  try {
-    const r = await fetch("https://api.github.com/repos/Cra-Z-Gaming/VUS-OS/git/trees/main?recursive=1");
-    if (!r.ok) throw new Error(r.status);
-    sysTree = (await r.json()).tree.filter(x => x.type === "blob" && !x.path.split("/").some(s => s[0] === ".")).map(x => ({ path: x.path, size: x.size || 0 }));
-  } catch (e) { // offline or rate-limited: show the files we know about
-    sysTree = ["index.html", "upd.txt", "apps/notes.js", "apps/gallery.js", "apps/calculator.js", "apps/clock.js", "apps/Terminal/terminal.js", "sounds/mouseclick.wav", "sounds/keyclick.wav", "languages/list.json", "languages/python.js", "languages/javascript.js"].map(p => ({ path: p, size: 0 }));
+  for (const h of (DL.cur || OS_FIRST) === "cdn" ? ["cdn", "raw"] : ["raw", "cdn"]) {
+    try { const l = (await SYS_LISTS[h]()).filter(x => !x.path.split("/").some(s => s[0] === ".")); if (l.length) return sysTree = l; } catch { /* try the other list */ }
+  }
+  { // offline or rate-limited: show the files we know about
+    sysTree = ["index.html", "upd.txt", "apps/notes.js", "apps/gallery.js", "apps/calculator.js", "apps/clock.js", "apps/Terminal/terminal.js", "sounds/mouseclick.wav", "sounds/keyclick.wav", "languages/list.json", "languages/python.js", "languages/javascript.js", "languages/git.js"].map(p => ({ path: p, size: 0 }));
   }
   return sysTree;
 }
@@ -1469,9 +1545,7 @@ function sysFileApp(path) { // opens a system file: read-only in the real OS, an
     if (/\.(png|jpe?g|gif|webp|ico|zip|exe)$/i.test(name)) { root.innerHTML = '<div class="load">This kind of file can\'t be shown here.</div>'; return; }
     root.innerHTML = '<div class="load">Loading...</div>';
     try {
-      const r = await fetch(OS_REPO + path.split("/").map(encodeURIComponent).join("/"), { cache: "no-cache" });
-      if (!r.ok) throw new Error(r.status);
-      const t = await r.text();
+      const u = OS_REPO + path.split("/").map(encodeURIComponent).join("/"), t = await dlGet(u, { check: dlLooksOk(u) });
       root.innerHTML = '<div style="height:100%;display:flex;flex-direction:column"><div style="padding:6px 10px;font-size:12px;background:rgba(128,128,128,.14);border-bottom:1px solid var(--bd)">System file · read-only. To change system files, use the Virtual Machine app (Start menu).</div><pre style="flex:1;margin:0;padding:10px;overflow:auto;font:12px var(--mono);white-space:pre;user-select:text"></pre></div>';
       root.querySelector("pre").textContent = t;
     } catch (e) { root.innerHTML = '<div class="load err">Couldn\'t load this file from the repo.</div>'; }
@@ -1509,9 +1583,9 @@ function vmCheck(path, text) { // null = fine, otherwise the reason it can't be 
 async function vmRead(path) {
   if (ovHas(path)) return window.__VM.overlay[path];
   const app = catalog.find(a => vmAppPath(a) === path);
-  const r = await fetch(app ? app.url : OS_REPO + path.split("/").map(encodeURIComponent).join("/"), { cache: "no-cache" });
-  if (!r.ok) throw new Error(r.status);
-  return r.text();
+  if (app) return fetchApp(app, app.url, "", { cache: "no-cache" });
+  const u = OS_REPO + path.split("/").map(encodeURIComponent).join("/");
+  return dlGet(u, { check: dlLooksOk(u) });
 }
 function vmWrite(path, text) { const err = vmCheck(path, text); if (err) return err; window.__VM.overlay[path] = text; vmSetGone(vmGone().filter(p => p !== path)); vmSync(path); return null; }
 function vmDelete(path) {
@@ -1861,7 +1935,7 @@ function cleanOverlay(o) { // keeps only safe text entries (used for saved edits
   return out;
 }
 function vmPrelude(overlay) { // a <script> that runs first inside the VM page
-  const data = JSON.stringify({ repo: OS_REPO, overlay: cleanOverlay(overlay) }).replace(/</g, "\\u003c"); // can't end the script tag early
+  const data = JSON.stringify({ bases: OS_BASES, overlay: cleanOverlay(overlay) }).replace(/</g, "\\u003c"); // can't end the script tag early
   const code = `(function (D) {
   function mkStorage() { // the sandbox has no real localStorage / sessionStorage, so these live in memory only
     const m = new Map(), api = { getItem: k => m.has(String(k)) ? m.get(String(k)) : null, setItem: (k, v) => { m.set(String(k), String(v)); }, removeItem: k => { m.delete(String(k)); }, clear: () => m.clear(), key: i => [...m.keys()][i] ?? null };
@@ -1879,15 +1953,16 @@ function vmPrelude(overlay) { // a <script> that runs first inside the VM page
   window.fetch = function (u, o) { // files that the user edited are served from the overlay instead of the repo
     try {
       const s = typeof u === "string" ? u : u && u.url ? u.url : String(u);
-      if (s.startsWith(D.repo)) {
-        const p = decodeURIComponent(s.slice(D.repo.length).split(/[?#]/)[0]); let gone = []; try { gone = JSON.parse(D.overlay[".vm-deleted"] || "[]"); } catch (e) {}
+      const base = D.bases.find(b => s.startsWith(b)); // the repo's files, linked at GitHub or at jsDelivr
+      if (base) {
+        const p = decodeURIComponent(s.slice(base.length).split(/[?#]/)[0]); let gone = []; try { gone = JSON.parse(D.overlay[".vm-deleted"] || "[]"); } catch (e) {}
         if (gone.indexOf(p) >= 0) return Promise.resolve(new Response("Not found", { status: 404 })); // deleted in the VM
         if (has.call(D.overlay, p)) return Promise.resolve(new Response(D.overlay[p], { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } }));
       }
     } catch (e) {}
     return real(u, o);
   };
-  window.__VM = { repo: D.repo, overlay: D.overlay, ls: st.localStorage, ss: st.sessionStorage };
+  window.__VM = { repo: D.bases[0], overlay: D.overlay, ls: st.localStorage, ss: st.sessionStorage };
 })(${data});`;
   return "<script>" + code + "<\/script>";
 }
@@ -1897,9 +1972,8 @@ function buildVmHtml(baseHtml, overlay, extra) { // extra = a <script> put at th
   if (!extra) return out; const e = out.lastIndexOf("</body>"); return e < 0 ? out + extra : out.slice(0, e) + extra + out.slice(e);
 }
 async function vmBuild(overlay, extra) { // fetches the repo's index.html and builds the VM page; returns a blob: URL for the iframe
-  const r = await fetch(OS_REPO + "index.html", { cache: "no-cache" });
-  if (!r.ok) throw new Error("Couldn't download the OS (" + r.status + ")");
-  return URL.createObjectURL(new Blob([buildVmHtml(await r.text(), overlay, extra)], { type: "text/html" }));
+  let html; try { html = await dlGet(OS_REPO + "index.html", { check: osPageOk }); } catch (e) { throw new Error("Couldn't download the OS (" + (e.status || e.message) + ")"); }
+  return URL.createObjectURL(new Blob([buildVmHtml(html, overlay, extra)], { type: "text/html" }));
 }
 // ----- Virtual Machine, steps 2e + 2f: Export / Import of an OS file, with checks. An imported OS is untrusted: it is only ever text, nothing in it is run outside the sandboxed iframe, and the sandbox (no allow-same-origin) is what keeps it away from the real data, not these checks -----
 const VM_FORMAT = "vus-os-vm", VM_EXTS = [".js", ".html", ".css", ".json", ".txt", ".md"], VM_FILE_MAX = 16 * 1048576; // text file types only
@@ -3021,8 +3095,12 @@ function parseUpd(t) {
 const verTime = v => { const m = String(v).match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})\s*(AM|PM))?/i); if (!m) return NaN; let h = (+m[4] || 0) % 12; if (m[6] && m[6].toUpperCase() === "PM") h += 12; return new Date(+m[3], +m[1] - 1, +m[2], h, +(m[5] || 0)).getTime(); };
 async function loadUpdLog() { // fresh copy from GitHub when online (saved for offline), otherwise the last saved copy
   let text = null;
-  try { const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000); const r = await fetch(OS_REPO + "upd.txt", { cache: "no-cache", signal: ctl.signal }); clearTimeout(t); if (r.ok) { text = await r.text(); save("updlog", text); } } catch {}
-  return parseUpd(text === null ? LS("updlog", "") : text);
+  const info = {}, ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000), u = OS_REPO + "upd.txt";
+  try { text = await dlGet(u, { ms: 3500, signal: ctl.signal, check: dlLooksOk(u), info }); } catch { /* offline: the saved copy is used */ }
+  clearTimeout(t);
+  const kept = LS("updlog", ""), newest = s => verTime((parseUpd(s)[0] || {}).v) || 0;
+  if (text === null || (info.host === "cdn" && newest(text) < newest(kept))) text = kept; else save("updlog", text);
+  return parseUpd(text);
 }
 const WHATSNEW = { builtin: 1, single: 1, name: "What's new", icon: "svg:info", color: "cyan", w: 480, h: 480, async open(root) {
   root.innerHTML = '<div class="pad"><h2>What\'s new</h2><p style="font-size:12px;color:var(--mute)">Loading the update log...</p></div>';
@@ -3046,7 +3124,7 @@ async function sndLoad(kind) { // your own sound if you chose one, else the save
   if (cus) try { return await sndDecode(cus); } catch { /* fall back to the default */ }
   let b = await dbGet("snd:" + kind + ":def", "files");
   if (!b || LS("sndVer", "") !== OS_VERSION) {
-    try { const r = await fetch(OS_REPO + SND_FILES[kind], { cache: "no-cache" }); if (r.ok) { b = await r.blob(); await dbSet("snd:" + kind + ":def", b, "files"); } else SND.failed = true; } catch { SND.failed = true; }
+    try { b = await dlGet(OS_REPO + SND_FILES[kind], { as: "blob", check: x => !/html/i.test(x.type) }); await dbSet("snd:" + kind + ":def", b, "files"); } catch { SND.failed = true; }
   }
   if (b) try { return await sndDecode(b); } catch { /* a bad copy: use the beep */ }
   return null;
@@ -3536,7 +3614,7 @@ async function copyDiag() { // a text summary to paste into a bug report: no fil
   const ss = await siteStore(), site = ss ? fmt(ss.usage) + " of about " + fmt(ss.quota) + " (databases " + (ss.idb != null ? fmt(ss.idb) : "?") + ", caches " + (ss.caches != null ? fmt(ss.caches) : "?") + ")" : "not available";
   const t = [`VUS-OS Version-${OS_VERSION}`, `Browser: ${navigator.userAgent}`, `Window: ${innerWidth}x${innerHeight} @${devicePixelRatio}x, online: ${navigator.onLine}`, `VUS-OS storage (what the limit counts): ${fmt(usage())} of ${fmt(limitBytes())}`, `Whole site storage (browser estimate): ${site}, small saved settings: ${fmt(lsBytes())}`,
     `Files: ${fmeta().length}, folders: ${folders().length}, saved apps: ${Object.keys(metaAll()).length}, Guest: ${GUEST}`, `Installed: ${installed().map(k => k.split("|")[0]).join(", ") || "none"}`, `Open windows: ${[...wins.values()].map(w => w.app.name).join(", ") || "none"}`,
-    `Settings: ${JSON.stringify(st)}`, `Recent errors:\n${errLog.join("\n") || "none"}`].join("\n");
+    `Settings: ${JSON.stringify(st)}`, `Download host: ${DL.cur === "cdn" ? "jsDelivr" : DL.cur === "raw" ? "GitHub" : "normal (nothing has failed)"}`, `Recent errors:\n${errLog.join("\n") || "none"}`].join("\n");
   try { await navigator.clipboard.writeText(t); } catch { const x = document.createElement("textarea"); x.value = t; document.body.appendChild(x); x.select(); document.execCommand("copy"); x.remove(); }
   notify("Copied", "Diagnostic info is on your clipboard.");
 }
@@ -4465,8 +4543,8 @@ async function runCmd(line, ctx) { // returns the command's output as text. ctx 
     case "fetch": {
       let url = a; if (!/^https?:\/\//i.test(url) && /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(url)) url = "https://" + url; // links without https:// are fine
       if (!/^https?:\/\//i.test(url)) return "Usage: fetch <link, like https://raw.githubusercontent.com/...>";
-      try { const r = await fetch(url); if (!r.ok) return `Failed: ${r.status} ${r.statusText}`; ctx.last = await r.text(); ctx.value = ctx.last; return `Fetched ${ctx.last.length.toLocaleString()} characters (use save <name> to keep them)`; }
-      catch { return "Could not fetch that link (blocked, offline, or the site does not allow it)."; }
+      try { ctx.last = await dlGet(url, { first: /jsdelivr/i.test(url) ? "cdn" : "raw", ms: 20000 }); ctx.value = ctx.last; return `Fetched ${ctx.last.length.toLocaleString()} characters (use save <name> to keep them)`; }
+      catch (e) { return e && e.status ? `Failed: ${e.status}` : "Could not fetch that link (blocked, offline, or the site does not allow it)."; }
     }
     case "save": { if (!ctx.last) return "Nothing to save. Run fetch first."; if (!a) return "Usage: save <file name>"; await putFile(newId(), uniqueName(a, null, par), new Blob([ctx.last]), par, true); return `Saved ${a}`; }
     case "copy": {
@@ -4752,11 +4830,11 @@ function restoreWins() {
   renderPins();
 }
 async function updateOS(force) { // returns a message if it did NOT update
-  let html;
-  try { const r = await fetch(OS_REPO + "index.html?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw 0; html = await r.text(); }
+  let html; const info = {};
+  try { html = await dlGet(OS_REPO + "index.html", { tail: "?t=" + Date.now(), cache: "no-store", check: osPageOk, info }); }
   catch { return "Couldn't download the update."; }
-  if (!/<title>/i.test(html) || !/APPS_JSON/.test(html)) return "That doesn't look like VUS-OS, so it was not installed.";
   const latest = (html.match(/const OS_VERSION = "([^"]+)"/) || [])[1];
+  if (info.host === "cdn" && latest && verTime(latest) < verTime(OS_VERSION)) return `jsDelivr still has the older Version-${latest} (it can be 12 hours behind GitHub), so nothing was installed. Try again later.`;
   if (!force && latest && latest === OS_VERSION) return 'Already up to date. Use "sys-upd force" to reinstall anyway.';
   const dirty = unsavedWins();
   if (dirty.length && await winDialog(unsavedMsg(dirty, "Update"), [["Update anyway", "y", "danger"], ["Cancel", false]]) !== "y") return "Update cancelled.";
@@ -4909,7 +4987,7 @@ marquee($("#icons"));
 const minBoot = new Promise(r => setTimeout(r, 2000)); // boot screen shows at least 2s, at most 4s
 async function bootWork() { // first run saves the starter apps now; later runs only check index.html when auto update is on
   const ok = await catP;
-  if (ok && !LS("seeded", false)) { for (const a of SEED.map(nm => catalog.find(x => x.name === nm)).filter(a => a && a.url && (isNative(a) || /raw\.githubusercontent\.com/.test(a.url)))) { blog("Fetching " + a.url.split("/").pop()); blog((await updateApp(a)) ? "saved for offline" : "couldn't reach it"); } save("lastAppCheck", Date.now()); }
+  if (ok && !LS("seeded", false)) { for (const a of SEED.map(nm => catalog.find(x => x.name === nm)).filter(a => a && a.url && (isNative(a) || isRepo(a.url)))) { blog("Fetching " + a.url.split("/").pop()); blog((await updateApp(a)) ? "saved for offline" : "couldn't reach it"); } save("lastAppCheck", Date.now()); }
   else if (getSettings().autoUpdate && navigator.onLine) { blog("Checking index.html"); await latestOs(); blog("index.html: checked"); }
   return ok;
 }

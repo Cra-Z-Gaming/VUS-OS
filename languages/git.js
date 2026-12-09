@@ -8,7 +8,7 @@
 // How it works (browsers can't speak the real git protocol, so this is a "mini git"):
 //  - A repository is a folder that holds a ".git" folder. Inside it: state.json (branches, commits, staged files) and
 //    objects/ (the content of files you staged, kept until pushed).
-//  - clone: asks GitHub for the file list (1 request) and downloads the files from raw.githubusercontent.com.
+//  - clone: asks GitHub for the file list (1 request) and downloads the files from raw.githubusercontent.com or jsDelivr, whichever answers.
 //  - commits are saved locally. push sends them to GitHub with its web API (blobs, trees, commits, refs). pull / fetch read it back.
 //  - Not supported: merges (use pull --rebase), stash, tags, submodules, other hosts than github.com.
 //  - Private repos and push need a personal access token: git config --global token <token>  (or git asks and keeps it until the Terminal closes).
@@ -229,11 +229,14 @@ function relPath(R, s) { // a path typed in the current folder -> path from the 
 function matcherFor(R, specs) { const ms = specs.map(s => { const r = relPath(R, s); if (r === null) throw new GitError(`'${s}' is outside the repository.`); return specMatcher(r); }); return p => ms.some(m => m(p)); }
 
 // ---------- reading file content: staged copies, files already here, or GitHub ----------
-async function fetchBlob(R, b) { // b = { sha, path, commit }: raw.githubusercontent.com first (no request limit), GitHub's blob API when that fails
+async function fetchBlob(R, b) { // b = { sha, path, commit }: raw.githubusercontent.com or jsDelivr first (no request limit), GitHub's blob API when neither gives the right file
   const rem = R.st && R.st.remote || R.rem; let bytes = null;
   if (!rem.private && b.commit && b.path) {
-    try { const r = await fetch(`${RAW}/${rem.owner}/${rem.repo}/${b.commit}/${encPath(b.path)}`, { signal: R.signal }); if (r.ok) bytes = new Uint8Array(await r.arrayBuffer()); } catch (e) { if (R.cancelled()) throw new GitError("Stopped."); }
-    if (bytes && (await blobSha(bytes)) !== b.sha) bytes = null; // not the file we asked for (for example a Git LFS pointer)
+    const url = `${RAW}/${rem.owner}/${rem.repo}/${b.commit}/${encPath(b.path)}`, same = async buf => (await blobSha(new Uint8Array(buf))) === b.sha; // false = not the file we asked for (for example a Git LFS pointer)
+    try {
+      if (R.sys.dl) bytes = new Uint8Array(await R.sys.dl(url, { as: "buffer", first: "raw", signal: R.signal, check: same, softCheck: true }));
+      else { const r = await fetch(url, { signal: R.signal }); if (r.ok) { const buf = await r.arrayBuffer(); if (await same(buf)) bytes = new Uint8Array(buf); } } // an older VUS-OS without sys.dl
+    } catch (e) { if (R.cancelled()) throw new GitError("Stopped."); }
   }
   return bytes || R.gh("GET", `${apiBase(R)}/git/blobs/${b.sha}`, null, { raw: true });
 }

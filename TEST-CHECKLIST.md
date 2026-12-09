@@ -52,3 +52,20 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 - [ ] A .vexe made before this update (no signature) asks "Run this program safely?" once.
 - [ ] Terminal: `package myfolder`, `details myfolder.vexe`, `unpack myfolder.vexe`, `run myfolder.vexe` (it asks where to run), Tab completes the names, `help` lists them.
 - [ ] A folder with 100+ files: packaging and running show a progress panel in the corner, Cancel works. While a .vexe runs, searching in Explorer does not list its files.
+
+## 9. New on 12.8.2026 (apps from apps.json come through jsDelivr). Push index.html and upd.txt first
+- [ ] Open DevTools > Network and clear it. Open an App Store app that is not saved yet. Try one with a space in its link (Code Editor, File + Folder Viewer), one with no file ending (Timer, YouTube) and one from another person's repo (VusCut). Each shows a request to `cdn.jsdelivr.net/gh/...` and NO request to `raw.githubusercontent.com` for that app, and it opens normally.
+- [ ] VUS Scratch (its branch is `develop`, so its link has `@develop`) opens too. If any app shows a failed jsDelivr request followed by a raw.githubusercontent.com request, the fallback worked but jsDelivr could not give that file. Tell Claude which app it was.
+- [ ] DevTools > Network > right-click `cdn.jsdelivr.net` > Block request domain. Open an app that is not saved yet: it still opens (after the jsDelivr request fails, the file comes from raw.githubusercontent.com). If jsDelivr is silent instead of refusing, the app opens after about 10 seconds.
+- [ ] Open Updates and check for updates: no errors. Installed apps, pins, icon spots and custom icons are all still there.
+- [ ] Google Meet and Zoom still open in a new tab. Notes, Terminal, Gallery, Calculator and Clock still load from raw.githubusercontent.com (not jsDelivr).
+- [ ] Put `"cdn": false` on one app's entry in apps.json: that app is then fetched only from raw.githubusercontent.com.
+
+## 10. New on 12.8.2026 9:42 PM (GitHub or jsDelivr, whichever answers). Push index.html, upd.txt, apps/Terminal/terminal.js and languages/git.js first
+- [ ] Update the OS, update the Terminal app, then in Terminal run `uninstall git` and `install git`.
+- [ ] DevTools > Network > block `raw.githubusercontent.com`, reload. The App Store lists apps, an app that is not saved yet opens, What's new loads, `C:\System` lists files. The requests go to `cdn.jsdelivr.net`.
+- [ ] Still blocked: `install javascript`, `fetch` a raw.githubusercontent.com link, `git clone` a small public repo.
+- [ ] Still blocked: start the Virtual Machine, edit an app file in `C:\System` there, Restart VM, open that app: your edit shows.
+- [ ] Unblock GitHub, block `cdn.jsdelivr.net`, close the tab and open the OS again: App Store apps that are not saved yet still open.
+- [ ] Block both: opening an app that is not saved shows an error and Network does not keep retrying. Unblock, wait 10 seconds: it works.
+- [ ] "Copy diagnostic info" has a "Download host" line.

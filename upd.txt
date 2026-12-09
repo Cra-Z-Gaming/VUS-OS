@@ -1,3 +1,12 @@
+12.8.2026 9:42 PM
+- New: downloads keep working when GitHub or jsDelivr is blocked or down. Both hold the same files, so when one doesn't answer, VUS-OS uses the other one, and switches back if that one stops answering. This covers apps, OS updates, What's new, sounds, languages, C:\System and the Virtual Machine.
+- Changed: apps from the App Store list (apps.json) are now downloaded from the jsDelivr CDN (cdn.jsdelivr.net) first. VUS-OS's own files and built-in apps still come from GitHub first.
+- If neither one answers, the download stops with an error. Wait a few seconds and try again.
+- jsDelivr can be up to 12 hours behind GitHub, so a new version may take longer to show up there. VUS-OS won't install an older version of itself from it, or replace an app copy saved from GitHub in the last day.
+- Terminal: fetch, install and git clone switch the same way. If git is already installed, run uninstall git and then install git to get the new version.
+- Python still needs jsDelivr, and git still needs api.github.com.
+- Your installed apps, Start and taskbar pins, desktop icon spots and custom icons stay exactly as they are.
+
 12.6.2026 2:41 AM
 - New: you can drop a whole folder from your computer onto the Desktop, onto a folder icon or into an open folder window. It keeps everything inside it, including sub-folders and empty ones. If a folder with that name is already there, the new one gets a number, like Photos (2). A short message tells you how many files were added.
 - New: when you drop or move two or more files at once, a question appears first: Add all files (or Move all files), Add as a folder (or Move as a folder), or Cancel. The spot where you let go is remembered while the question is open. "As a folder" makes a new folder there, puts everything inside it and lets you type its name right away. Cancel leaves everything where it was.

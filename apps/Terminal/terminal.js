@@ -133,7 +133,8 @@ export default {
     // ---------- languages: install python, then py file.py (the language file comes from the OS repo's languages/ folder) ----------
     const LANG_OK = !!sys.langs; // older VUS-OS versions don't have the language helpers yet
     let langList = null, runH = null, statusEl = null, inputWait = null; const mods = {};
-    const getList = async () => { if (langList) return langList; const r = await fetch(sys.langBase() + "list.json", { cache: "no-cache" }); if (!r.ok) throw new Error(r.status); return langList = await r.json(); };
+    const dl = (url, o) => sys.dl ? sys.dl(url, o) : fetch(url, { cache: "no-cache" }).then(r => { if (!r.ok) throw Object.assign(new Error("HTTP " + r.status), { status: r.status }); return o && o.as === "json" ? r.json() : r.text(); }); // downloads through the OS (GitHub or jsDelivr, whichever answers); an older VUS-OS without sys.dl gets a plain fetch
+    const getList = async () => { if (langList) return langList; return langList = await dl(sys.langBase() + "list.json", { as: "json" }); };
     if (LANG_OK) getList().catch(() => {});
     const installedLangs = () => LANG_OK ? sys.langs() : {};
     const loadLang = async id => {
@@ -239,8 +240,8 @@ export default {
       fetch: async a => {
         if (!/^https?:\/\//i.test(a)) return print("Usage: fetch <link starting with http>", "err");
         print("Fetching...", "dim", false);
-        try { const r = await fetch(a); if (!r.ok) return print(`Failed: ${r.status} ${r.statusText}`, "err"); last = await r.text(); bubble(a.replace(/^https?:\/\//, ""), last); }
-        catch { print("Could not fetch that link (blocked, offline, or the site does not allow it).", "err"); }
+        try { last = await dl(a, { first: /jsdelivr/i.test(a) ? "cdn" : "raw", ms: 20000 }); bubble(a.replace(/^https?:\/\//, ""), last); }
+        catch (e) { print(e && e.status ? `Failed: ${e.status}` : "Could not fetch that link (blocked, offline, or the site does not allow it).", "err"); }
       },
       save: async a => { if (!last) return print("Nothing to save. Run fetch first.", "err"); if (!a) return print("Usage: save <file name>", "err"); await sys.write(a, last, cwd); print(`Saved ${a}`); },
       copy: async () => { const t = cur && cur.text.length ? cur.text.join("\n") : lastText; if (!t) return print("Nothing to copy yet.", "err", false); await toClip(t); print("Copied.", "dim", false); },
@@ -387,7 +388,7 @@ export default {
         const id = (a || "").toLowerCase().trim(), e = list[id];
         if (!e) return print((id ? `No language named "${a}". ` : "Usage: install <language>. ") + "Available: " + Object.keys(list).join(", "), "err");
         print(`${e.name}${e.size ? " (" + e.size + ")" : ""}`, "dim", false);
-        let code; try { const r = await fetch(sys.langBase() + e.file, { cache: "no-cache" }); if (!r.ok) throw new Error(r.status); code = await r.text(); } catch (x) { return print("Couldn't download the language file (" + x.message + ").", "err"); }
+        let code; try { code = await dl(sys.langBase() + e.file); } catch (x) { return print("Couldn't download the language file (" + x.message + ").", "err"); }
         let mod; try { mod = (await import(URL.createObjectURL(new Blob([code], { type: "text/javascript" })))).default; } catch (x) { return print("The language file is broken: " + x.message, "err"); }
         try {
           const res = await mod.install({ say: t => print(t), status: setStatus }); setStatus("");
