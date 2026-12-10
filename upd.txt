@@ -1,3 +1,15 @@
+12.10.2026 10:55 AM
+- New: the Gallery keeps pictures, videos and music that belong to games, websites and downloaded program folders in their own section. When you have such files, two buttons appear at the top: "Your files" (your own photos, the default) and "Programs and websites". A folder counts as a program or website when it holds a page, script or style file (like index.html, a .js or .css file), and everything inside it counts too, including its sub-folders. Loose pictures on the Desktop always stay in "Your files". The search, Location box, tabs and viewer all work inside the section you have open. If you have no such files, the Gallery looks exactly as before.
+
+12.10.2026 6:05 AM
+- Fixed: in the Gallery, photos stacked on top of each other when there were too many to fit in the window without scrolling (you only saw a thin strip of each picture). Now every photo, video and song is its own square and the list scrolls.
+
+12.9.2026 9:50 PM
+- New: a backup can now save your downloaded songs from MZK. Export has a new switch, "MZK downloaded songs", on by default when you have downloaded songs. It saves the list of songs, and Import downloads them again from GitHub (or from jsDelivr when GitHub is blocked). Songs that are already in this browser are skipped, so you can import the same backup again to finish an import that stopped.
+- New: under it, "Also copy the songs into the backup" (off by default). The songs are then inside the backup file, so they come back without any connection, but the backup becomes as big as your downloads.
+- While the songs come back, the progress panel shows a bar for them, and Pause, Skip this one and End import work. If GitHub and jsDelivr both stop answering, or the browser's storage is full, it stops by itself and says so.
+- A backup can only bring back songs from MZK's own song repo: any other link inside a backup file is ignored and never downloaded. Guest mode does not save or restore songs. If MZK is open while you import, reload it to see the songs as downloaded.
+
 12.9.2026 7:05 PM
 - Fixed: desktop icons no longer re-sort on their own. Before, if the window was smaller than usual (browser zoom, full screen on or off, the shelf or taskbar on another side, bigger icons) and you then added a file or folder, every icon that didn't fit was moved to a free spot and that new spot was saved for good. Now a spot is only changed by you (dragging, Sort by) or to give a NEW icon a spot. An icon that doesn't fit the window right now is just shown in a free spot for the moment and goes back to its own spot when the window is big enough again, and this happens as soon as you resize the window, not only when you add something.
 - Fixed: two icons saved on the same spot (it happened on some desktops): the second one now gets a free spot once, and keeps it.

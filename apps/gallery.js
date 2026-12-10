@@ -1,4 +1,4 @@
-// VUS Gallery: photos, videos and music from your Files (native app, uses os.sys).
+// VUS Gallery: photos, videos and music from your Files (native app, uses os.sys). Media inside program and website folders is kept in its own section.
 export default {
   open(root, os) {
     const sys = os.sys;
@@ -8,12 +8,13 @@ export default {
 .gt{display:flex;gap:6px;padding:8px;align-items:center;background:rgba(128,128,128,.14)}.gtabs{display:flex;gap:4px;flex:1;flex-wrap:wrap}
 .gq{width:150px;height:28px;padding:0 8px;border:1px solid rgba(128,128,128,.5);background:rgba(128,128,128,.1);color:inherit;outline:0}.gq:focus{border-color:var(--ac)}
 .gs{height:28px;max-width:180px;padding:0 6px;border:1px solid rgba(128,128,128,.5);background:rgba(128,128,128,.1);color:inherit;outline:0;font:inherit}.gs:focus{border-color:var(--ac)}.gs option{background:var(--el,#2b2b2b);color:var(--fg,#eee)}
-.gg{flex:1;overflow:auto;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;align-content:start}
+.gg{flex:1;overflow:auto;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;align-content:start;grid-auto-rows:max-content}/* rows are as tall as their tiles: without this a long list is squeezed into the window height and the tiles pile on top of each other */
 .gi{position:relative;aspect-ratio:1;background:rgba(128,128,128,.18);overflow:hidden;cursor:pointer}.gi img,.gi video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .gi:hover,.gi.cur{outline:2px solid var(--ac)}.gi.au{background:linear-gradient(135deg,#7b4397,#dc2430)}
 .gi .nm{position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:11px;background:rgba(0,0,0,.6);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gi .ic{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.7);pointer-events:none}
 .gempty{grid-column:1/-1;text-align:center;opacity:.6;padding:40px}
+.gtabs{gap:6px 12px}.gsrc,.gk{display:flex;gap:4px;flex-wrap:wrap}
 .gp{display:none;align-items:center;gap:8px;padding:6px 8px;background:rgba(128,128,128,.14)}.gp.show{display:flex}.gp span{width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gp audio{flex:1;height:32px;min-width:0}
 .gv{display:none;position:absolute;inset:0;background:rgba(0,0,0,.93);color:#fff;flex-direction:column;z-index:5;outline:0}.gv.show{display:flex}
 .gvt{display:flex;gap:6px;align-items:center;padding:8px;flex-wrap:wrap}.gvt span{flex:1;min-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -23,7 +24,8 @@ export default {
     const esc = s => (s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     const MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", bmp: "image/bmp", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", flac: "audio/flac", mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
     const TABS = [["all", "All"], ["image", "Photos"], ["video", "Videos"], ["audio", "Music"]];
-    let items = [], tab = "all", q = "", place = "", sig = "", vlist = [], vi = 0, slide = null, queue = [], qi = 0, curAudio = "";
+    const CODE = /\.(?:html?|js|mjs|cjs|css|wasm|py|php|ts|tsx|jsx|vue)$|^(?:site|vexe|package)\.json$/i; // files that make a folder a program or website
+    let items = [], tab = "all", q = "", place = "", src = "mine", sig = "", vlist = [], vi = 0, slide = null, queue = [], qi = 0, curAudio = "";
     const urls = new Map(), byId = id => items.find(f => f.id === id);
     const url = async f => { // blob URL, made once per file (and fixed up when a file was saved without a type)
       if (urls.has(f.id)) return urls.get(f.id);
@@ -38,21 +40,30 @@ export default {
         const out = []; let c = id, n = 0; while (c && fm.has(c) && n++ < 20) { out.unshift(fm.get(c).name); c = fm.get(c).parent; }
         const p = out.join(" / ") || "Desktop"; memo.set(id, p); return p;
       };
-      items = sys.files().filter(f => ["image", "audio", "video"].includes(sys.kind(f.name))).map(f => ({ ...f, k: sys.kind(f.name), loc: where(f.parent) })).sort((a, b) => (b.mod || 0) - (a.mod || 0));
-      sig = items.map(f => f.id + f.name + f.loc).join("|");
+      // A folder that holds a page, script or style file is a program or website (a game, a downloaded site). Everything inside it, in any sub-folder, is "from programs and websites" and is kept apart from your own pictures. Loose files on the Desktop never count, even though the Desktop holds pages.
+      const all = sys.files(), codeDir = new Set(all.filter(f => f.parent && CODE.test(f.name)).map(f => f.parent)), pm = new Map();
+      const isProg = id => { // true when this folder, or a folder above it, holds a program or website
+        if (!id) return false; if (pm.has(id)) return pm.get(id);
+        let r = false, c = id, n = 0; while (c && fm.has(c) && n++ < 20) { if (codeDir.has(c)) { r = true; break; } c = fm.get(c).parent; }
+        pm.set(id, r); return r;
+      };
+      items = all.filter(f => ["image", "audio", "video"].includes(sys.kind(f.name))).map(f => ({ ...f, k: sys.kind(f.name), loc: where(f.parent), prog: isProg(f.parent) })).sort((a, b) => (b.mod || 0) - (a.mod || 0));
+      sig = items.map(f => f.id + f.name + f.loc + (f.prog ? "p" : "")).join("|");
     };
-    const shown = () => items.filter(f => (tab === "all" || f.k === tab) && (!place || f.loc === place) && f.name.toLowerCase().includes(q));
+    const inSrc = f => src === "prog" ? f.prog : !f.prog; // the open section: your own files, or the ones from programs and websites
+    const shown = () => items.filter(f => inSrc(f) && (tab === "all" || f.k === tab) && (!place || f.loc === place) && f.name.toLowerCase().includes(q));
     const io = new IntersectionObserver(es => es.forEach(async e => { // thumbnails load only when they scroll into view
       if (!e.isIntersecting) return; io.unobserve(e.target);
       const f = byId(e.target.dataset.id), m = e.target.querySelector(".mm"); if (!f || !m) return;
       const u = await url(f); m.src = f.k === "video" ? u + "#t=0.5" : u;
     }), { root: grid });
     const draw = () => {
-      const locs = [...new Set(items.map(f => f.loc))].sort((a, b) => a.localeCompare(b));
+      const nProg = items.filter(f => f.prog).length; if (!nProg) src = "mine"; // nothing from programs or websites: no switch, everything is your files
+      const pool = items.filter(inSrc), locs = [...new Set(pool.map(f => f.loc))].sort((a, b) => a.localeCompare(b));
       if (place && !locs.includes(place)) place = ""; // that folder has no media any more
-      sel.innerHTML = `<option value="">All locations (${items.length})</option>` + locs.map(l => `<option value="${esc(l)}">${esc(l)} (${items.filter(f => f.loc === l).length})</option>`).join(""); sel.value = place;
-      const inP = items.filter(f => !place || f.loc === place);
-      $(".gtabs").innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l} (${k === "all" ? inP.length : inP.filter(f => f.k === k).length})</button>`).join("");
+      sel.innerHTML = `<option value="">All locations (${pool.length})</option>` + locs.map(l => `<option value="${esc(l)}">${esc(l)} (${pool.filter(f => f.loc === l).length})</option>`).join(""); sel.value = place;
+      const inP = pool.filter(f => !place || f.loc === place);
+      $(".gtabs").innerHTML = (nProg ? `<div class="gsrc"><button data-s="mine" class="${src === "mine" ? "on" : ""}" title="Pictures, videos and music in your own files and folders">Your files (${items.length - nProg})</button><button data-s="prog" class="${src === "prog" ? "on" : ""}" title="Pictures, videos and music inside folders that hold a program or website (games, downloaded sites)">Programs and websites (${nProg})</button></div>` : "") + `<div class="gk">` + TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l} (${k === "all" ? inP.length : inP.filter(f => f.k === k).length})</button>`).join("") + `</div>`;
       const list = shown();
       grid.innerHTML = list.length ? list.map(f => `<div class="gi ${f.k === "audio" ? "au" : ""} ${f.id === curAudio ? "cur" : ""}" data-id="${f.id}" title="${esc(f.loc + " / " + f.name)}">${f.k === "image" ? '<img class="mm" alt="">' : f.k === "video" ? '<video class="mm" muted preload="metadata"></video><div class="ic">▶</div>' : '<div class="ic">♪</div>'}<div class="nm">${esc(f.name)}</div></div>`).join("") : '<div class="gempty">No photos, videos or music here yet.<br>Add files in File Explorer and they show up automatically.</div>';
       grid.querySelectorAll(".gi:not(.au)").forEach(el => io.observe(el));
@@ -84,7 +95,7 @@ export default {
       vlist = shown().filter(x => x.k !== "audio"); vi = Math.max(0, vlist.findIndex(x => x.id === f.id));
       gv.classList.add("show"); gv.focus(); showV();
     };
-    $(".gt").onclick = e => { const t = e.target.closest("[data-t]"); if (t) { tab = t.dataset.t; draw(); } else if (e.target.dataset.a === "refresh") refresh(); };
+    $(".gt").onclick = e => { const t = e.target.closest("[data-t]"), s = e.target.closest("[data-s]"); if (t) { tab = t.dataset.t; draw(); } else if (s) { src = s.dataset.s; place = ""; draw(); } else if (e.target.dataset.a === "refresh") refresh(); };
     sel.onchange = () => { place = sel.value; draw(); };
     $(".gq").oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
     gp.onclick = e => { const a = e.target.dataset.a; if (a === "pprev") stepAudio(-1); else if (a === "pnext") stepAudio(1); };

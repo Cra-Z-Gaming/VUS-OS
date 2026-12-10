@@ -87,3 +87,14 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 - [ ] Import the same file while offline: the git name and email come back and a note says which languages to `install` later.
 - [ ] Virtual Machine app: Start. A red bar "Virtual Machine: never type your real password here" sits above the VM screen and stays in Full screen; Stop hides it. Right-click a .vexe > Run in VM: the same bar is above that window.
 - [ ] Virtual Machine > Import OS (pick an OS file): the confirmation text mentions a fake login screen.
+
+## 13. New on 12.9.2026 9:50 PM (MZK downloaded songs in backups). Push index.html and upd.txt first
+- [ ] In MZK, download 3 or 4 songs (not a whole album). Settings > Storage & backup > Export: a "MZK downloaded songs (N)" switch is on and shows a size. "Also copy the songs into the backup" under it is OFF. Untick the first switch: the second one greys out and unticks.
+- [ ] Export with only the songs switch on (list only). The .zip is small. manifest.json has a `cache` entry with the links, and the zip has no `cache/` folder.
+- [ ] In MZK clear the downloads (or use another browser or profile), then Import that file, Merge. The progress panel has a "Downloaded songs" bar and the songs come back. Reload MZK: they show as downloaded and still play with DevTools > Network > Offline switched on.
+- [ ] DevTools > Network during that import: the only song requests go to `raw.githubusercontent.com/Cra-Z-Gaming/mzk/...`. Block `raw.githubusercontent.com` and import again after clearing: the same songs come through `cdn.jsdelivr.net/gh/Cra-Z-Gaming/mzk@...`.
+- [ ] Import the same file again: no song requests at all (everything is already there).
+- [ ] Export again with "Also copy the songs into the backup" ON: the .zip is about as big as your downloads and has `cache/0/...` files. Clear the downloads, switch DevTools to Offline, Import: the songs come back with no requests and play.
+- [ ] Offline with a list-only backup: the import gives up after a few songs and ends with a note that GitHub and jsDelivr didn't answer. Go online and Import (Merge) again: it finishes the rest.
+- [ ] During a long song import press Pause (nothing moves), Resume, then End import: it stops, the note says you stopped it, and a second import finishes the rest.
+- [ ] The sign-in after an import (reported Dec 9, not fixed yet): export with "Save most apps data" ON, import into the other browser or address, open MZK. If you are not signed in, press F12, copy the red errors from the Console and tell Claude (the new web address may need adding under Authorized domains in Firebase).
