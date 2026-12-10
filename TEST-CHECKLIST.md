@@ -69,3 +69,21 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 - [ ] Unblock GitHub, block `cdn.jsdelivr.net`, close the tab and open the OS again: App Store apps that are not saved yet still open.
 - [ ] Block both: opening an app that is not saved shows an error and Network does not keep retrying. Unblock, wait 10 seconds: it works.
 - [ ] "Copy diagnostic info" has a "Download host" line.
+
+## 11. New on 12.8.2026 10:07 PM (GitHub token in Settings). Push index.html and upd.txt first
+- [ ] Settings > System > GitHub token: paste a real token, Save, then Test. It says the token works and shows 5000 an hour. Save a wrong token and Test: "wrong or has expired".
+- [ ] Terminal (git installed): `git config --list` shows `token=(saved)`; `git clone` of a private repo and `git push` use it without asking for a token.
+- [ ] Terminal: `git config --global --unset token`, then open Settings > System: it says "No token is saved". Save one in Settings, then `git config --list` shows it saved.
+- [ ] Settings > Storage & backup > Export: the Passwords and logins text mentions your GitHub token. Turn it on, set a passphrase, export. Remove the token in Settings, Import the file, Merge, Restore them, enter the passphrase: the token is back.
+- [ ] Export again with Passwords and logins OFF and open the .zip's files in a text editor: the token is not in any of them.
+- [ ] Settings > Delete all: the token is gone afterwards.
+
+## 12. New on 12.8.2026 11:02 PM (token everywhere, languages in backups, VM warning bar). Push index.html and upd.txt first
+- [ ] Settings > System > GitHub token: Save a real token, reload the page, open Explorer > C:\System. DevTools > Network: the request to `api.github.com/repos/Cra-Z-Gaming/VUS-OS/git/trees/...` has an Authorization header. Requests to `raw.githubusercontent.com`, `cdn.jsdelivr.net` and `data.jsdelivr.com` never have one. If that api.github.com request fails with a CORS error and a second one without the header works, tell Claude: the OS still works, but GitHub refused the header from a web page.
+- [ ] Save a deliberately wrong token, reload, open C:\System again: the list still loads (the second request has no header). Settings > System > About > Copy diagnostic info has a line saying the saved token didn't work.
+- [ ] Terminal: `fetch https://api.github.com/rate_limit` shows a limit of 5000 with a real token saved and 60 without one.
+- [ ] Settings > Storage & backup > Export: a ticked "Languages and Git settings" switch lists your installed languages and says the token is never saved there. Export with it on and Passwords and logins off, then open manifest.json from the .zip in a text editor: `langs` and `langcfg` are there and the token is not in any file.
+- [ ] In a browser where you ran `uninstall python` and `uninstall git` (or a fresh profile): Import that file, Merge. The Terminal's `languages` command shows Python, JavaScript and Git as installed, your git name and email are back (`git config --list`), the token is not (unless you also restored Passwords and logins). A note says Python downloads its runtime the first time you use it; run `py -c "print(2 + 2)"` to check.
+- [ ] Import the same file while offline: the git name and email come back and a note says which languages to `install` later.
+- [ ] Virtual Machine app: Start. A red bar "Virtual Machine: never type your real password here" sits above the VM screen and stays in Full screen; Stop hides it. Right-click a .vexe > Run in VM: the same bar is above that window.
+- [ ] Virtual Machine > Import OS (pick an OS file): the confirmation text mentions a fake login screen.

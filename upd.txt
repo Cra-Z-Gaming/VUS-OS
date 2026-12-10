@@ -1,3 +1,19 @@
+12.9.2026 7:05 PM
+- Fixed: desktop icons no longer re-sort on their own. Before, if the window was smaller than usual (browser zoom, full screen on or off, the shelf or taskbar on another side, bigger icons) and you then added a file or folder, every icon that didn't fit was moved to a free spot and that new spot was saved for good. Now a spot is only changed by you (dragging, Sort by) or to give a NEW icon a spot. An icon that doesn't fit the window right now is just shown in a free spot for the moment and goes back to its own spot when the window is big enough again, and this happens as soon as you resize the window, not only when you add something.
+- Fixed: two icons saved on the same spot (it happened on some desktops): the second one now gets a free spot once, and keeps it.
+- Fixed: when the desktop can't be measured yet (while starting up, or hidden), VUS-OS no longer piles all icons into one spot and saves that. It waits and places them when the desktop is ready.
+- Fixed: dragging an icon onto a spot where another icon is only being shown (because its own spot doesn't fit) no longer stacks them on top of each other.
+
+12.8.2026 11:02 PM
+- Changed: your saved GitHub token now works everywhere VUS-OS can use it, not only in the Terminal's git command. Every request that VUS-OS or an app makes to api.github.com carries it, for example the system file list in C:\System and the Terminal's fetch command with an api.github.com link. That means 5,000 requests an hour instead of 60. It is never sent to raw.githubusercontent.com (GitHub's file host refuses it from a web page) or to jsDelivr, and the Virtual Machine can't see it. If GitHub turns the token down, VUS-OS asks again without it, so public data keeps working.
+- New: Export has a "Languages and Git settings" switch (on by default). It saves which languages you have installed (Python, JavaScript, Git) and your Git name and email. Import downloads those languages again from the VUS-OS repo and does not run them, so a backup file never carries program code. Python's big runtime downloads the first time you use it. The Git token is never part of this switch: it only travels encrypted under Passwords and logins, as before.
+- New: the Virtual Machine shows a red bar above its screen: "Virtual Machine: never type your real password here". The real OS draws it outside the VM, so an OS running inside can't hide or change it. It also shows in Full screen and in the window that "Run in VM" opens for .vexe programs. The Import OS dialog now warns that an imported OS can draw a fake login screen.
+
+12.8.2026 10:07 PM
+- New: Settings > System > GitHub token. Paste your own GitHub token there and the Terminal's git command uses it: private repositories, pushing, and 5,000 requests an hour instead of 60. It is the same token as "git config --global token", so setting it in either place works for both. Buttons: Save, Show / hide, Test (asks GitHub if the token works and what it allows) and Remove.
+- Backups: Export > Passwords and logins now includes the GitHub token, encrypted with your passphrase like the lock passwords. Import > Restore them puts it back (Merge keeps a token you already have, Replace uses the one in the backup). If you don't turn that switch on, the token is never in a backup file.
+- The token is still kept in this browser without encryption, like before. Use a token limited to one repository, and read-only if you don't need to push.
+
 12.8.2026 9:42 PM
 - New: downloads keep working when GitHub or jsDelivr is blocked or down. Both hold the same files, so when one doesn't answer, VUS-OS uses the other one, and switches back if that one stops answering. This covers apps, OS updates, What's new, sounds, languages, C:\System and the Virtual Machine.
 - Changed: apps from the App Store list (apps.json) are now downloaded from the jsDelivr CDN (cdn.jsdelivr.net) first. VUS-OS's own files and built-in apps still come from GitHub first.

@@ -372,7 +372,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.8.2026 9:42 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.9.2026 7:05 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -428,7 +428,7 @@ async function dlTry(url, o) { // one try on one link: the body (o.as: "text" (d
   if (out) { if (out.aborted) throw bad("Stopped", 0); out.addEventListener("abort", stop); }
   try {
     arm(o.ms || DL_HEAD_MS);
-    const r = await fetch(url, o.cache ? { signal: ctl.signal, cache: o.cache } : { signal: ctl.signal });
+    const r = await fetch(url, { signal: ctl.signal, ...(o.cache ? { cache: o.cache } : {}), ...(o.headers ? { headers: o.headers } : {}) });
     if (!r.ok) throw bad("HTTP " + r.status, r.status, r.status === 404 || r.status === 410);
     arm(o.bodyMs || DL_BODY_MS);
     const v = await (o.as === "json" ? r.json() : o.as === "blob" ? r.blob() : o.as === "buffer" ? r.arrayBuffer() : r.text());
@@ -437,9 +437,9 @@ async function dlTry(url, o) { // one try on one link: the body (o.as: "text" (d
   } catch (e) { throw e && e.status !== undefined ? e : bad(late ? "No answer in time" : (e && e.message) || "Network error", 0); }
   finally { clearTimeout(timer); if (out) out.removeEventListener("abort", stop); }
 }
-async function dlGet(url, o = {}) { // downloads one file. Repo files (see repoParts) go through GitHub and jsDelivr as described above; any other link gets one plain try. Options: as ("text" default, "json", "blob", "buffer"), cache (fetch cache mode, "no-cache" unless given), tail (a cache buster added to the GitHub link only), first ("raw" or "cdn": tried first while nothing has failed), ms / bodyMs (how long to wait), signal (to cancel), check(body) (false = not the right content), cdn: false (GitHub only)
+async function dlGet(url, o = {}) { // downloads one file. Repo files (see repoParts) go through GitHub and jsDelivr as described above; any other link gets one plain try (a link to api.github.com also carries the saved GitHub token: see dlOther). Options: as ("text" default, "json", "blob", "buffer"), cache (fetch cache mode, "no-cache" unless given), tail (a cache buster added to the GitHub link only), first ("raw" or "cdn": tried first while nothing has failed), ms / bodyMs (how long to wait), signal (to cancel), check(body) (false = not the right content), cdn: false (GitHub only), token: false (never add the GitHub token)
   const p = o.cdn === false ? null : repoParts(url);
-  if (!p) return dlTry(url + (o.tail || ""), o);
+  if (!p) return dlOther(url + (o.tail || ""), o);
   if (DL.down && Date.now() - DL.down < DL_COOL_MS) throw Object.assign(new Error("GitHub and jsDelivr both failed a moment ago"), { status: 0 });
   const link = { raw: p.raw ? url : rawBase(p) + p.path + p.q, cdn: cdnBase(p) + p.path + p.q }, o2 = { ...o, cache: o.cache || "no-cache" };
   const order = (DL.cur || o.first || dlFirst(url)) === "cdn" ? ["cdn", "raw"] : ["raw", "cdn"], bad = [], good = []; let last;
@@ -782,7 +782,7 @@ function makeOS(app, win) {
       dl: (url, o) => dlGet(url, { check: isRepo(url) ? dlLooksOk(url) : null, ...o }), // download the way the OS does: a GitHub or jsDelivr repo link comes from whichever of the two answers
       langs: () => LS("langs", {}),
       langCode: id => dbGet("lang|" + id, "code"),
-      langSave: async (id, code, info) => { if (!(await dbSet("lang|" + id, code, "code"))) return false; const m = LS("langs", {}); m[id] = info; save("langs", m); return true; },
+      langSave: (id, code, info) => langSaveCode(id, code, info),
       langDrop: async id => { await dbDel("lang|" + id, "code"); const m = LS("langs", {}); delete m[id]; save("langs", m); }
     },
     close: force => closeWin(win.id, force),
@@ -1311,16 +1311,32 @@ function iconEl(a, label, open, menu, m) { // m = { kind: app|folder|file, id, d
   return el;
 }
 const gridPx = () => { const px = ICON_PX[getSettings().iconSize] || 42; return { cw: px + 38, rh: px + 50 }; };
-function layoutDesktop(icons) { // every desktop icon sits in a grid cell; unplaced ones take the first free cell
+const cellOf = (el, pos) => el._cell || pos[el.dataset.key]; // the cell an icon is SHOWN in right now (while the window is too small for its saved cell this is another one)
+let layoutRetry = 0, layoutRz = 0;
+function layoutDesktop(icons, tries = 0) { // every desktop icon sits in a grid cell. A saved cell is only changed by you (drag, Sort by) or to give a NEW icon, or one that shares a cell with another icon, a free cell. An icon whose saved cell doesn't fit the window right now (smaller window, zoom, taskbar on another side, bigger icons) is only SHOWN in a free cell for the moment: its saved cell stays, so it goes back when the window is big enough again.
   const box = $("#icons"), { cw, rh } = gridPx(), P = 8;
+  icons = icons.filter(el => el.dataset && el.dataset.key); clearTimeout(layoutRetry);
+  if (!box.clientWidth || !box.clientHeight) { // not measured yet (boot, hidden): placing now would pile every icon into one cell and save that. Try again shortly.
+    if (tries < 100) layoutRetry = setTimeout(() => { const live = icons.filter(el => el.isConnected); if (live.length) layoutDesktop(live, tries + 1); }, 300);
+    return;
+  }
   const cols = Math.max(1, Math.floor((box.clientWidth - P) / cw)), rows = Math.max(1, Math.floor((box.clientHeight - P) / rh));
-  const pos = LS("pos", {}), taken = new Set(), todo = [];
-  const place = (el, p) => { el.style.left = P + p.c * cw + "px"; el.style.top = P + p.r * rh + "px"; };
-  icons.forEach(el => { const p = pos[el.dataset.key]; if (p && p.c < cols && p.r < rows && !taken.has(p.c + "," + p.r)) { taken.add(p.c + "," + p.r); place(el, p); } else todo.push(el); });
+  const pos = LS("pos", {}), taken = new Set(), shown = [], fresh = [], ck = (c, r) => c + "," + r;
+  const place = (el, c, r) => { el._cell = { c, r }; el.style.left = P + c * cw + "px"; el.style.top = P + r * rh + "px"; };
+  icons.forEach(el => {
+    const p = pos[el.dataset.key];
+    if (!p || !Number.isInteger(p.c) || !Number.isInteger(p.r) || p.c < 0 || p.r < 0) fresh.push(el); // no saved cell yet (a new icon): it gets one, and it is saved
+    else if (p.c >= cols || p.r >= rows) shown.push(el); // saved cell is outside the window right now: shown elsewhere for now, nothing saved
+    else if (taken.has(ck(p.c, p.r))) fresh.push(el); // two icons saved on one cell: the second one gets a free cell for good
+    else { taken.add(ck(p.c, p.r)); place(el, p.c, p.r); }
+  });
   let c = 0, r = 0;
-  todo.forEach(el => { while (taken.has(c + "," + r)) { if (++r >= rows) { r = 0; c++; } } taken.add(c + "," + r); pos[el.dataset.key] = { c, r }; place(el, { c, r }); });
-  if (todo.length) save("pos", pos);
+  const free = () => { while (taken.has(ck(c, r))) { if (++r >= rows) { r = 0; c++; } } taken.add(ck(c, r)); return { c, r }; };
+  shown.forEach(el => { const f = free(); place(el, f.c, f.r); }); // before the new ones, so these don't move when a new file is added
+  fresh.forEach(el => { const f = free(); pos[el.dataset.key] = f; place(el, f.c, f.r); });
+  if (fresh.length) save("pos", pos);
 }
+addEventListener("resize", () => { clearTimeout(layoutRz); layoutRz = setTimeout(() => layoutDesktop([...$("#icons").children]), 150); }); // a new window size (zoom, full screen, shelf) re-fits the icons at once; saved cells stay untouched
 function sortDesktop(k) { // lines the desktop icons up in a new order: Recycle Bin, apps, folders, then files by the chosen sort
   const box = $("#icons"), { rh } = gridPx(), rows = Math.max(1, Math.floor((box.clientHeight - 8) / rh)), pos = LS("pos", {});
   const els = [...box.children].filter(i => i.classList.contains("icon")), meta = i => i.dataset.kind === "file" ? fmeta().find(f => f.id === i.dataset.id) || {} : {};
@@ -1334,10 +1350,10 @@ function dropOnDesktop(group, dx, dy) {
   const { cw, rh } = gridPx(), box = $("#icons");
   const cols = Math.max(1, Math.floor((box.clientWidth - 8) / cw)), rows = Math.max(1, Math.floor((box.clientHeight - 8) / rh));
   const pos = LS("pos", {}), moving = new Set(group.map(i => i.dataset.key));
-  const taken = new Set([...box.children].filter(i => i.classList.contains("icon") && !moving.has(i.dataset.key) && pos[i.dataset.key]).map(i => pos[i.dataset.key].c + "," + pos[i.dataset.key].r));
+  const taken = new Set([...box.children].filter(i => i.classList.contains("icon") && !moving.has(i.dataset.key) && cellOf(i, pos)).map(i => cellOf(i, pos).c + "," + cellOf(i, pos).r));
   const dc = Math.round(dx / cw), dr = Math.round(dy / rh);
   group.forEach(i => {
-    const o = pos[i.dataset.key] || { c: 0, r: 0 };
+    const o = cellOf(i, pos) || { c: 0, r: 0 };
     let c = Math.min(Math.max(o.c + dc, 0), cols - 1), r = Math.min(Math.max(o.r + dr, 0), rows - 1);
     if (taken.has(c + "," + r)) {
       outer: for (let rad = 1; rad < cols + rows; rad++) for (let a = -rad; a <= rad; a++) for (let b = -rad; b <= rad; b++) {
@@ -1353,7 +1369,7 @@ function placeAt(keys, x, y) { // desktop icons dropped at the pointer: the firs
   const { cw, rh } = gridPx(), box = $("#icons"), P = 8, r0 = box.getBoundingClientRect();
   const cols = Math.max(1, Math.floor((box.clientWidth - P) / cw)), rows = Math.max(1, Math.floor((box.clientHeight - P) / rh));
   const pos = LS("pos", {}), moving = new Set(keys);
-  const taken = new Set([...box.children].filter(i => i.classList.contains("icon") && !moving.has(i.dataset.key) && pos[i.dataset.key]).map(i => pos[i.dataset.key].c + "," + pos[i.dataset.key].r));
+  const taken = new Set([...box.children].filter(i => i.classList.contains("icon") && !moving.has(i.dataset.key) && cellOf(i, pos)).map(i => cellOf(i, pos).c + "," + cellOf(i, pos).r));
   let c = Math.min(Math.max(Math.round((x - r0.left - P - cw / 2) / cw), 0), cols - 1), r = Math.min(Math.max(Math.round((y - r0.top - P - rh / 2) / rh), 0), rows - 1);
   for (const k of keys) {
     while (c < cols && taken.has(c + "," + r)) { if (++r >= rows) { r = 0; c++; } }
@@ -2011,7 +2027,7 @@ async function vmImportDialog(file, current) { // shows what is in the file and 
   const msg = (count ? "Import " + count + " file" + (count === 1 ? "" : "s") + " (" + kb + " KB) into the VM?" + (names.length ? "\n" + names.slice(0, 8).join("\n") + (names.length > 8 ? "\n...and " + (names.length - 8) + " more" : "") : "") : "This OS file has no edits, so importing it puts the VM back to the default OS.")
     + (nSkip ? "\n\nSkipped " + nSkip + ":\n" + why(r.skipped.slice(0, 4)) + (nSkip > 4 ? "\n...and " + (nSkip - 4) + " more" : "") : "")
     + (had ? "\n\nYour current VM edits (" + had + " file" + (had === 1 ? "" : "s") + ") are replaced." : "")
-    + "\n\nOnly import OS files you trust. They are only text and only run inside the VM, which can't see your real files, but an imported OS can still open new tabs and make network requests.";
+    + "\n\nOnly import OS files you trust. They are only text and only run inside the VM, which can't see your real files, but an imported OS can still open new tabs, make network requests and draw a fake login screen, so never type your real password in the VM (the red bar above it is there to remind you).";
   return (await winDialog(msg, [["Import", true, "danger"], ["Cancel", false]], "Import OS file")) ? r.files : null; // "danger" so Enter lands on Cancel
 }
 function vmExportNow() { // downloads the saved VM edits as an OS file
@@ -2020,13 +2036,14 @@ function vmExportNow() { // downloads the saved VM edits as an OS file
   dlBlob("vus-os-" + new Date().toLocaleDateString("sv-SE") + ".json", new Blob([vmExport(ov)], { type: "application/json" }));
 }
 // ----- Virtual Machine, step 2c: the manager window (real OS side) and the red VM badge (inside the VM) -----
+const vmBanner = () => '<div class="vmw" role="note" title="A copy of the OS can draw a fake login screen. Only type your password into the real VUS-OS." style="display:none;flex:none;padding:5px 10px;background:#d92d20;color:#fff;font:700 12px/1.4 sans-serif;letter-spacing:.3px;text-align:center">Virtual Machine: never type your real password here</div>'; // drawn by the real OS OUTSIDE the VM frame, so an OS running inside can't hide or change it
 const VMAPP = { builtin: 1, single: 1, name: "Virtual Machine", icon: "svg:vm", color: "blue", w: 780, h: 540, open(root) {
   if (window.__VM) { root.innerHTML = '<div style="padding:20px">You are already inside a virtual machine. Open this app in the real VUS-OS.</div>'; return; }
-  root.innerHTML = '<div style="display:flex;flex-direction:column;height:100%"><div style="display:flex;gap:8px;align-items:center;padding:8px 10px;flex-wrap:wrap"><button data-a="start">Start</button><button data-a="restart">Restart</button><button data-a="stop">Stop</button><button data-a="full">Full screen</button><button data-a="reset">Reset to default</button><button data-a="export">Export OS</button><button data-a="import">Import OS</button><span class="vms" style="color:var(--mute);font-size:12px">Stopped</span></div><div class="vmb" style="flex:1;position:relative;background:#000;min-height:0"><div class="vmn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#aaa;font-size:13px">A copy of VUS-OS runs here in a sandbox with its own empty storage.<br>Nothing you do inside it can change your real files. Press Start.</div></div></div>';
-  const q = s => root.querySelector(s), box = q(".vmb"), st = q(".vms"), note = q(".vmn");
+  root.innerHTML = '<div style="display:flex;flex-direction:column;height:100%"><div style="display:flex;gap:8px;align-items:center;padding:8px 10px;flex-wrap:wrap"><button data-a="start">Start</button><button data-a="restart">Restart</button><button data-a="stop">Stop</button><button data-a="full">Full screen</button><button data-a="reset">Reset to default</button><button data-a="export">Export OS</button><button data-a="import">Import OS</button><span class="vms" style="color:var(--mute);font-size:12px">Stopped</span></div><div class="vmf" style="flex:1;min-height:0;display:flex;flex-direction:column;background:#000">' + vmBanner() + '<div class="vmb" style="flex:1;position:relative;background:#000;min-height:0"><div class="vmn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#aaa;font-size:13px">A copy of VUS-OS runs here in a sandbox with its own empty storage.<br>Nothing you do inside it can change your real files. Press Start.</div></div></div></div>';
+  const q = s => root.querySelector(s), box = q(".vmb"), st = q(".vms"), note = q(".vmn"), ban = q(".vmw"), full = q(".vmf");
   let frame = null, url = null, busy = false, token = 0, wait = 0;
   const say = t => { st.textContent = t; };
-  const stop = () => { token++; clearTimeout(wait); if (frame) { frame.remove(); frame = null; } if (url) { URL.revokeObjectURL(url); url = null; } note.style.display = "flex"; say("Stopped"); };
+  const stop = () => { token++; clearTimeout(wait); if (frame) { frame.remove(); frame = null; } if (url) { URL.revokeObjectURL(url); url = null; } note.style.display = "flex"; ban.style.display = "none"; say("Stopped"); };
   const start = async () => {
     if (busy) return;
     stop(); busy = true; const my = token; say("Downloading the OS...");
@@ -2036,7 +2053,7 @@ const VMAPP = { builtin: 1, single: 1, name: "Virtual Machine", icon: "svg:vm", 
       url = u; frame = document.createElement("iframe");
       frame.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals"); // no allow-same-origin: the VM can't reach the real storage or page. Popups (external apps and links) and alert/confirm are allowed because apps need them; a popup opens as a normal tab
       frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:#000";
-      frame.src = u; note.style.display = "none"; box.appendChild(frame); say("Starting...");
+      frame.src = u; note.style.display = "none"; box.appendChild(frame); ban.style.display = "block"; say("Starting...");
       wait = setTimeout(() => { if (frame && st.textContent === "Starting...") say("No answer from the VM yet. Check the DevTools console (F12) for errors."); }, 10000);
     } catch (e) { say("Couldn't start: " + (e && e.message || e)); } finally { busy = false; }
   };
@@ -2057,7 +2074,7 @@ const VMAPP = { builtin: 1, single: 1, name: "Virtual Machine", icon: "svg:vm", 
     };
     i.click();
   };
-  root.onclick = e => { const b = e.target.closest("button[data-a]"); if (!b) return; const a = b.dataset.a; if (a === "start" || a === "restart") start(); else if (a === "stop") stop(); else if (a === "reset") winConfirm("Throw away all edits made in the VM and go back to the default OS?", "Reset").then(ok => { if (!ok) return; save("vmOverlay", {}); if (frame) start(); else say("Edits cleared."); }); else if (a === "export") vmExportNow(); else if (a === "import") pickOs(); else if (a === "full" && frame && frame.requestFullscreen) frame.requestFullscreen().catch(() => {}); };
+  root.onclick = e => { const b = e.target.closest("button[data-a]"); if (!b) return; const a = b.dataset.a; if (a === "start" || a === "restart") start(); else if (a === "stop") stop(); else if (a === "reset") winConfirm("Throw away all edits made in the VM and go back to the default OS?", "Reset").then(ok => { if (!ok) return; save("vmOverlay", {}); if (frame) start(); else say("Edits cleared."); }); else if (a === "export") vmExportNow(); else if (a === "import") pickOs(); else if (a === "full" && frame && full.requestFullscreen) full.requestFullscreen().catch(() => {}); };
   const iv = setInterval(() => { if (!root.isConnected) { clearInterval(iv); window.removeEventListener("message", onMsg); stop(); } }, 1500); // closing the window shuts the VM down
 } };
 if (window.__VM) { // inside the VM: a red badge in the taskbar so nobody mixes it up with the real OS, and tell the manager window we are up
@@ -2759,14 +2776,14 @@ async function vexeVmRun(P) { // this function is copied as TEXT into the VM pag
   } catch (e) { try { winAlert("Couldn't run the .vexe in the VM: " + (e && e.message || e)); } catch { /* nothing more to do */ } }
 }
 const vexeVmApp = P => ({ builtin: 1, name: P.name + " (VM)", icon: "svg:vm", color: "blue", w: 780, h: 540, open(root) { // its own VM window (the Virtual Machine app stays separate and keeps its own edits)
-  root.innerHTML = '<div style="position:relative;height:100%;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px">Starting the VM...</div>';
-  const box = root.firstChild; let frame = null, url = null, dead = false;
+  root.innerHTML = '<div style="display:flex;flex-direction:column;height:100%;background:#000">' + vmBanner() + '<div class="vmx" style="position:relative;flex:1;min-height:0;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px">Starting the VM...</div></div>';
+  const box = root.querySelector(".vmx"), ban = root.querySelector(".vmw"); let frame = null, url = null, dead = false;
   const tail = "<script>window.__VEXE=" + JSON.stringify(P).replace(/</g, "\\u003c") + ";(" + vexeVmRun.toString() + ")(window.__VEXE);<\/script>";
   vmBuild({}, tail).then(u => {
     if (dead) { URL.revokeObjectURL(u); return; }
     url = u; frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals"); // no allow-same-origin, exactly like the Virtual Machine app
-    frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:#000"; frame.src = u; box.textContent = ""; box.appendChild(frame);
+    frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:#000"; frame.src = u; box.textContent = ""; box.appendChild(frame); ban.style.display = "block";
   }).catch(e => { box.textContent = "Couldn't start the VM: " + (e && e.message || e); });
   const iv = setInterval(() => { if (!root.isConnected) { dead = true; clearInterval(iv); if (frame) frame.remove(); if (url) URL.revokeObjectURL(url); } }, 1500); // closing the window shuts the VM down
 } });
@@ -2866,6 +2883,43 @@ const STORE = { builtin: 1, single: 1, name: "App Store", icon: "svg:store", col
 
 const ICON_PX = { small: 36, medium: 42, large: 56 };
 const SWATCH = ["#0078d7", "#e81123", "#00b294", "#8764b8", "#ff8c00", "#107c10", "#e3008c", "#767676"];
+// ----- GitHub token: one place for the whole OS. It is kept as gitToken in the small saved settings that the Terminal's git command reads (sys.cfgGet), so "git config --global token" and the Settings box below are the same thing. It is NOT part of getSettings(), so it can never travel in a normal (unencrypted) settings export; a backup carries it only inside the encrypted Passwords part. -----
+const gitTokGet = () => { const m = LS("langcfg", {}); return m && typeof m.gitToken === "string" ? m.gitToken : ""; };
+const gitTokSet = v => { let m = LS("langcfg", {}); if (!m || typeof m !== "object" || Array.isArray(m)) m = {}; if (v) m.gitToken = v; else delete m.gitToken; save("langcfg", m); };
+const gitTokOk = v => typeof v === "string" && v.length >= 8 && v.length <= 255 && /^[\x21-\x7E]+$/.test(v); // GitHub tokens are letters, digits and _ ; spaces or odd characters would break the request
+const isGhApi = u => String(u || "").startsWith("https://api.github.com/"); // GitHub's web API: the one GitHub address a web page can send the saved token to (raw.githubusercontent.com refuses an Authorization header from a web page, and jsDelivr is someone else's server)
+let dlTokNote = false; // the "token didn't work" line goes into the diagnostic info once per page load
+async function dlOther(url, o) { // dlGet for a link that is not a repo file: one plain try. A link to api.github.com carries the saved GitHub token (the system file list, Terminal fetch, apps): private repos work and the limit is 5,000 an hour instead of 60. If GitHub turns the token down, or the extra header doesn't get through, the link is asked for again without it, so public data keeps working
+  const tok = o.token === false || !isGhApi(url) ? "" : gitTokGet();
+  if (!gitTokOk(tok)) return dlTry(url, o);
+  try { return await dlTry(url, { ...o, headers: { ...o.headers, Authorization: "Bearer " + tok } }); }
+  catch (e) {
+    const why = (e && e.message) || "";
+    if (!e || (o.signal && o.signal.aborted) || (e.status !== 401 && e.status !== 403 && e.status !== 0) || (e.status === 0 && /^(?:No answer in time|Stopped|Not the file)/.test(why))) throw e;
+    if (!dlTokNote) { dlTokNote = true; dlNote("The saved GitHub token didn't work for an api.github.com link (" + why + "), so it was asked for without the token"); }
+    try { return await dlTry(url, o); } catch { throw e; } // still no luck: the first answer is the more useful one, it says what went wrong with the token
+  }
+}
+async function gitTokTest(tok) { // asks GitHub what this token allows; the rate_limit call is free (it does not count against the limit)
+  if (!navigator.onLine) return "You're offline.";
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const r = await fetch("https://api.github.com/rate_limit", { headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + tok }, cache: "no-store", signal: ctl.signal });
+    if (r.status === 401) return "GitHub says this token is wrong or has expired.";
+    if (!r.ok) return "GitHub answered " + r.status + ".";
+    const j = await r.json(), c = (j.resources && j.resources.core) || j.rate || {};
+    return c.limit ? `The token works. GitHub allows ${c.limit} requests an hour with it (${c.remaining} left now).` : "The token works.";
+  } catch { return "Couldn't reach GitHub (offline, blocked, or no answer)."; }
+  finally { clearTimeout(timer); }
+}
+const gitTokBox = () => { // the "GitHub token" part of Settings > System
+  const t = gitTokGet();
+  return `<h3>GitHub token</h3><p>Used by the Terminal's git command (private repositories, pushing) and by VUS-OS's own requests to api.github.com (for example the list of system files), for a much higher request limit (5,000 an hour instead of 60). It is only ever sent to api.github.com. It is the same token as "git config --global token". It is kept in this browser without encryption, so use a fine-grained token limited to one repository, and read-only if you don't need to push.</p>
+        <p class="tokst">${t ? "A token is saved (ends in " + esc(t.slice(-4)) + ")." : "No token is saved."}${GUEST ? " Guest mode: it is kept with the Guest data until you delete that." : ""}</p>
+        <label>${t ? "Replace token" : "Token"}<input type="password" data-tok="in" autocomplete="new-password" spellcheck="false" placeholder="Paste it here"></label>
+        <button data-act="toksave">Save</button> <button data-act="tokshow">Show / hide</button> <button data-act="toktest">Test</button>${t ? ' <button data-act="tokclear">Remove</button>' : ""}<p class="tokmsg"></p>
+        <p>Backups: the token goes into an export only when you turn on Passwords and logins there, and it is encrypted with your passphrase. The Languages and Git settings switch saves your Git name and email, never the token.</p>`;
+};
 const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings", color: "cyan", open(root) {
   const NAV = [["home", "🏠", "Home"], ["user", "👤", "User"], ["lock", "🔒", "Lock screen"], ["person", "🎨", "Personalization"], ["widgets", "🧰", "Widgets"], ["cursor", "🖱️", "Cursor"], ["taskbar", "▬", "Taskbar"], ["apps", "🧩", "Apps"], ["time", "🕒", "Time & language"], ["storage", "💾", "Storage & backup"], ["system", "💻", "System"]];
   let page = settingsStart, bigAll = false, wTab = "desk"; settingsStart = "home"; settingsNav = p => { page = p; draw(); };
@@ -2899,6 +2953,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
       return `<h2>System</h2><h3>Multitasking</h3><label>Snap windows to screen edges<input type="checkbox" data-k="snap" ${s.snap ? "checked" : ""}></label><p>Drag a window to the left or right edge for half the screen, or to the top edge to maximize it.</p><h3>Files</h3><label>Ask what to do with several files<input type="checkbox" data-k="askMulti" ${s.askMulti !== false ? "checked" : ""}></label><p>When you drop or move two or more files at once, you choose: put them all there, put them in a new folder, or cancel.</p>
         <label>Remember each app's window size and position<input type="checkbox" data-k="rememberWin" ${s.rememberWin ? "checked" : ""}></label>
         <h3>Keyboard shortcuts</h3><label>Enable keyboard shortcuts<input type="checkbox" data-k="keys" ${s.keys ? "checked" : ""}></label><label>File shortcuts (Ctrl+C/X/V/A, Delete or Alt+Backspace, F2)<input type="checkbox" data-k="keysFile" ${s.keysFile ? "checked" : ""}></label><label>Editor shortcuts (Ctrl+S and Ctrl+O in Notepad, Ctrl+S in the shortcut editor)<input type="checkbox" data-k="keysEdit" ${s.keysEdit ? "checked" : ""}></label><p>The master switch turns all of these off, plus the lock key. Basic keys like Esc and Enter in dialogs always work.</p>
+        ${gitTokBox()}
         <h3>About</h3><label>Site name<input type="text" data-k="site" value="${esc(s.site)}" maxlength="40"></label><button data-act="diag">Copy diagnostic info</button> <button data-act="rstset">Reset settings</button><p>Diagnostic info (version, browser, storage, settings and recent errors, but no files or passwords) is copied so you can paste it when reporting a problem. Reset settings keeps your files and apps.</p>
         ${GUEST ? "" : `<h3>Delete everything</h3><p>Erases all files, apps, settings, Guest data and passwords.${hasPw() ? " Needs your password." : ""}</p><button data-act="delall">Delete all</button>`}`;
     },
@@ -2984,6 +3039,10 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     else if (d.act === "dwedit") dwEdit();
     else if (d.act === "wxloc") navigator.geolocation.getCurrentPosition(p => { save("lockWxLoc", { lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) }); save("lockWx", null); notify("Weather location saved", "The weather widgets (lock screen and desktop) will use this location."); }, () => notify("Location not allowed", "Allow location for this site in Chrome to use the weather widget."));
     else if (d.act === "bkexp") doExport().catch(err => { closeXP(); if (err && err.message === "Export cancelled") notify("Export cancelled", "No backup file was made."); else return winAlert("Export failed: " + ((err && err.message) || err)); }).finally(closeXP);
+    else if (d.act === "tokshow") { const i = box.querySelector("[data-tok=in]"); if (i) i.type = i.type === "password" ? "text" : "password"; }
+    else if (d.act === "toksave") { const i = box.querySelector("[data-tok=in]"), v = i ? i.value.trim() : ""; if (!gitTokOk(v)) { const m = box.querySelector(".tokmsg"); if (m) m.textContent = v ? "That doesn't look like a GitHub token (letters, digits and _ only, no spaces)." : "Paste a token first."; return; } gitTokSet(v); draw(); const m2 = box.querySelector(".tokmsg"); if (m2) m2.textContent = "Saved. The Terminal's git command uses it from now on."; }
+    else if (d.act === "toktest") { const tk = gitTokGet(), m = box.querySelector(".tokmsg"); if (!tk) { if (m) m.textContent = "Save a token first."; return; } if (m) m.textContent = "Asking GitHub..."; t.disabled = true; gitTokTest(tk).then(x => { t.disabled = false; const m3 = box.querySelector(".tokmsg"); if (root.isConnected && m3) m3.textContent = x; }); }
+    else if (d.act === "tokclear") winConfirm("Remove the saved GitHub token from this browser?", "Remove").then(ok => { if (ok) { gitTokSet(""); draw(); } });
     else if (d.act === "diag") copyDiag();
     else if (d.act === "rstset") winConfirm("Reset all settings to their defaults? Your files and apps are not touched.", "Reset").then(ok => { if (ok) { save("settings", {}); applyTheme(); dwRender(); tick(); drawAvatar(); draw(); } });
     else if (d.act === "bkimp") pickBackup();
@@ -3874,6 +3933,38 @@ async function decryptSecure(meta, bytes, pass) { // throws when the passphrase 
   const key = await secKey(pass, b64ToBytes(meta.salt), Math.min(Math.max(+meta.iter || SEC_ITER, 100000), 2000000));
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64ToBytes(meta.iv) }, key, bytes));
 }
+// ----- Languages and git settings in a backup. It carries only WHICH languages are installed (their names, never their code) and the saved git name and email. Import downloads those languages again from the VUS-OS repo's own list and does not run them, so a backup file can never put code into the OS. The GitHub token is never part of this: it only travels encrypted, under Passwords and logins. -----
+const LANG_ID = /^[a-z0-9][a-z0-9_-]{0,31}$/i;
+const langCfgPick = c => { const o = {}; if (c && typeof c === "object" && !Array.isArray(c)) for (const k of Object.keys(c)) if (k !== "gitToken" && /^[A-Za-z][A-Za-z0-9_.-]{0,40}$/.test(k) && typeof c[k] === "string" && c[k].length <= 300) o[k] = c[k]; return o; }; // short text settings only, and never the token
+function langBackup() { const l = LS("langs", {}); return { ids: l && typeof l === "object" && !Array.isArray(l) ? Object.keys(l).filter(k => LANG_ID.test(k)) : [], cfg: langCfgPick(LS("langcfg", {})) }; }
+function langBackupRead(m) { return { ids: Array.isArray(m.langs) ? [...new Set(m.langs.filter(x => typeof x === "string" && LANG_ID.test(x)).map(x => x.toLowerCase()))].slice(0, 20) : [], cfg: langCfgPick(m.langcfg) }; } // a backup file can't be trusted: only plain names and short text get through
+async function langSaveCode(id, code, info) { if (!(await dbSet("lang|" + id, code, "code"))) return false; const m = LS("langs", {}); m[id] = info; save("langs", m); return true; } // keeps a language file and its small info (the Terminal's install and Import both use it)
+async function langRestore(lg, isRep, P, tk, notes) { // the git name and email go back first, then the languages: downloaded again from the repo (never taken from the file), saved but not run
+  if (Object.keys(lg.cfg).length) {
+    const cur = LS("langcfg", {}), old = cur && typeof cur === "object" && !Array.isArray(cur) ? cur : {};
+    save("langcfg", isRep ? { ...lg.cfg, ...(typeof old.gitToken === "string" ? { gitToken: old.gitToken } : {}) } : { ...old, ...lg.cfg }); // the token here stays as it is: it only comes back through Passwords and logins
+  }
+  const have = LS("langs", {}), got = [], unknown = [], failed = []; let list = null, off = false;
+  for (const id of lg.ids) {
+    { const g = P.gate(); if (g) await g; } if (P.ended) break; // Pause waits here, End stops the downloads
+    P.status("Languages: " + id + "...");
+    try {
+      if (have[id] && have[id].cmds && await dbGet("lang|" + id, "code")) continue; // already installed here
+      if (off) throw new Error("no connection");
+      if (!list) { try { list = await dlGet(OS_REPO + "languages/list.json", { as: "json" }); } catch (e) { off = true; throw e; } }
+      const e = list && typeof list === "object" ? list[id] : null;
+      if (!e || typeof e.file !== "string" || !/^[a-z0-9_-]+[.]js$/i.test(e.file)) { unknown.push(id); continue; }
+      const url = OS_REPO + "languages/" + e.file, code = await dlGet(url, { check: dlLooksOk(url) }), nm = typeof e.name === "string" ? e.name : id;
+      if (typeof code !== "string" || code.length > 3e6 || !code.includes("export default")) throw new Error("not a language file");
+      if (!(await langSaveCode(id, code, { name: nm, cmds: Array.isArray(e.cmds) ? e.cmds.filter(x => typeof x === "string").slice(0, 8) : [], date: Date.now() }))) throw new Error("storage is full");
+      got.push({ name: nm, size: typeof e.size === "string" ? e.size : "" });
+    } catch { failed.push(id); } finally { P.set(tk, tk.done + 1); }
+  }
+  const big = got.filter(g => /[0-9]/.test(g.size) && !g.size.toLowerCase().startsWith("no ")).map(g => g.name);
+  if (big.length) notes.push(big.join(" and ") + " will download " + (big.length === 1 ? "its" : "their") + " runtime the first time you use " + (big.length === 1 ? "it" : "them") + ".");
+  if (unknown.length) notes.push("Not restored, because they aren't in the VUS-OS language list: " + unknown.join(", ") + ".");
+  if (failed.length) notes.push("Couldn't download these languages (no connection?). Run " + failed.map(x => "install " + x).join(" and ") + " in the Terminal when you're online.");
+}
 async function exportPicker() { // resolves with the ticked options (apps, files, pos, startmenu, settings groups, site + groups[] + dbs[], passwords + pass) or null
   const sc = GUEST ? { groups: {}, secret: {}, dbs: [], appKeys: [] } : await scanSiteData(), nSec = Object.values(sc.secret).reduce((t, l) => t + l.length, 0);
   return new Promise(res => {
@@ -3881,8 +3972,10 @@ async function exportPicker() { // resolves with the ticked options (apps, files
     const cb = (n, t, sub, off) => `<label style="display:flex;gap:8px;align-items:center;margin:6px 0 6px ${sub ? 26 : 0}px"><input type="checkbox" data-c="${n}" ${off ? "" : "checked"}>${t}</label>`;
     const siteBox = Object.keys(sc.groups).length || sc.dbs.length || sc.appKeys.length ? cb("site", "Save most apps data") + '<p style="font-size:12px;opacity:.7;margin:0 0 6px 26px">Saves from games and other apps on this site (scores, progress, settings), plus the data VUS-OS apps keep (like Notes). Only pages hosted on this same site can be read.</p>' : "";
     const inp = "width:100%;padding:6px 8px;background:rgba(128,128,128,.2);border:1px solid rgba(128,128,128,.6);color:inherit;outline:0";
-    const pwBox = GUEST ? "" : `<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(128,128,128,.4)">${cb("passwords", "Passwords and logins", 0, 1)}<p style="font-size:12px;opacity:.75;margin:0 0 6px 26px">Off by default. Includes your VUS-OS lock passwords${nSec ? ` and ${nSec} saved login/token item${nSec === 1 ? "" : "s"} from other pages` : ""}. They are encrypted in the file, and you need the passphrase below to restore them.</p><div class="xpw" style="display:none;margin-left:26px"><input class="xp1" type="password" autocomplete="new-password" placeholder="Passphrase (8+ characters)" style="${inp};margin-bottom:6px"><input class="xp2" type="password" autocomplete="new-password" placeholder="Repeat passphrase" style="${inp}"><div class="xmsg" style="color:#f87171;font-size:12px;min-height:16px;margin-top:4px"></div></div></div>`;
-    o.innerHTML = `<div class="dlgb" style="display:flex;flex-direction:column;max-height:90vh"><div style="padding:14px 16px 0"><p style="margin-bottom:8px"><b>Export</b><br>Choose what to save.${GUEST ? "" : " Passwords stay out unless you turn them on at the bottom."}</p></div><div style="overflow:auto;padding:0 16px;flex:1;min-height:0">${cb("apps", "Downloaded apps")}${cb("files", "Files and custom apps (text, HTML, music, video, anything you uploaded)")}${cb("pos", "Desktop positions (where icons sit)")}${cb("startmenu", "Start menu tiles and taskbar pins")}${cb("settings", "Settings")}${cb("appearance", "Appearance (theme, accent, background, icon size, app icons, name)", 1)}${cb("cursor", "Cursor (shape, size, colors, your own image)", 1)}${cb("clock", "Clock (24-hour time)", 1)}${cb("windows", "Windows (snap, remembered positions, keyboard shortcut switches)", 1)}${cb("system", "Updates, storage and Recycle Bin", 1)}${siteBox}${pwBox}</div><div class="dlgf" style="margin:0;padding:12px 16px"><button data-ok="1">Export</button><button>Cancel</button></div></div>`;
+    const lb = langBackup(), lbWhat = [lb.ids.length && "which languages are installed (" + esc(lb.ids.join(", ")) + ")", Object.keys(lb.cfg).length && "your Git name and email"].filter(Boolean).join(" and ");
+    const langBox = lbWhat ? cb("langs", "Languages and Git settings") + '<p style="font-size:12px;opacity:.7;margin:0 0 6px 26px">Saves ' + lbWhat + ". The Git token is never saved here (it only goes in under Passwords and logins, encrypted). Import downloads the languages again from the VUS-OS repo, so the backup holds no code.</p>" : "";
+    const pwBox = GUEST ? "" : `<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(128,128,128,.4)">${cb("passwords", "Passwords and logins", 0, 1)}<p style="font-size:12px;opacity:.75;margin:0 0 6px 26px">Off by default. Includes your VUS-OS lock passwords${gitTokGet() ? (nSec ? ", your GitHub token" : " and your GitHub token") : ""}${nSec ? ` and ${nSec} saved login/token item${nSec === 1 ? "" : "s"} from other pages` : ""}. They are encrypted in the file, and you need the passphrase below to restore them.</p><div class="xpw" style="display:none;margin-left:26px"><input class="xp1" type="password" autocomplete="new-password" placeholder="Passphrase (8+ characters)" style="${inp};margin-bottom:6px"><input class="xp2" type="password" autocomplete="new-password" placeholder="Repeat passphrase" style="${inp}"><div class="xmsg" style="color:#f87171;font-size:12px;min-height:16px;margin-top:4px"></div></div></div>`;
+    o.innerHTML = `<div class="dlgb" style="display:flex;flex-direction:column;max-height:90vh"><div style="padding:14px 16px 0"><p style="margin-bottom:8px"><b>Export</b><br>Choose what to save.${GUEST ? "" : " Passwords stay out unless you turn them on at the bottom."}</p></div><div style="overflow:auto;padding:0 16px;flex:1;min-height:0">${cb("apps", "Downloaded apps")}${langBox}${cb("files", "Files and custom apps (text, HTML, music, video, anything you uploaded)")}${cb("pos", "Desktop positions (where icons sit)")}${cb("startmenu", "Start menu tiles and taskbar pins")}${cb("settings", "Settings")}${cb("appearance", "Appearance (theme, accent, background, icon size, app icons, name)", 1)}${cb("cursor", "Cursor (shape, size, colors, your own image)", 1)}${cb("clock", "Clock (24-hour time)", 1)}${cb("windows", "Windows (snap, remembered positions, keyboard shortcut switches)", 1)}${cb("system", "Updates, storage and Recycle Bin", 1)}${siteBox}${pwBox}</div><div class="dlgf" style="margin:0;padding:12px 16px"><button data-ok="1">Export</button><button>Cancel</button></div></div>`;
     o.onchange = e => {
       const t = e.target, n = t.dataset.c;
       if (n === "settings") o.querySelectorAll("[data-c=appearance],[data-c=cursor],[data-c=clock],[data-c=windows],[data-c=system]").forEach(c => c.checked = t.checked);
@@ -3982,6 +4075,7 @@ async function doExport() {
   const P = XP = makeExportPanel();
   const m = { app: "vus-os", v: 2, date: Date.now() }, entries = [], st = getSettings(), keep = {}, unread = [];
   if (c.apps) { m.apps = installed(); m.recentApps = LS("recentApps", []); }
+  if (c.langs) { const lb = langBackup(); if (lb.ids.length) m.langs = lb.ids; if (Object.keys(lb.cfg).length) m.langcfg = lb.cfg; } // installed languages by name only (Import downloads them again) and the git name and email, never the token
   if (c.files) {
     m.files = fmeta(); m.folders = folders(); m.favs = favs(); m.recent = recentIds();
     for (const f of m.files) { const b = await dbGet(f.id, "files"); if (b) entries.push({ name: "files/" + f.id, blob: b, date: f.mod }); } // Blob references only, the data is read one file at a time while zipping
@@ -4012,9 +4106,9 @@ async function doExport() {
   }
   const tkP = P.add("Packing everything else", 1, 1, "b");
   if (c.passwords) { // lock passwords + login-looking keys from other pages, encrypted with the chosen passphrase
-    const sec = { auth: localStorage.getItem(AUTH_KEY), ls: {} };
+    const sec = { auth: localStorage.getItem(AUTH_KEY), ls: {}, git: gitTokGet() };
     for (const g in sc.secret) for (const k of sc.secret[g]) { const v = localStorage.getItem(k); if (v !== null) sec.ls[k] = v; }
-    if (sec.auth || Object.keys(sec.ls).length) { const tkS = P.add("Encrypting passwords", 1, 2); const e = await encryptSecure(JSON.stringify(sec), c.pass); P.set(tkS, 1); m.secure = e.meta; entries.push({ name: "secure.bin", data: e.data }); }
+    if (sec.auth || sec.git || Object.keys(sec.ls).length) { const tkS = P.add("Encrypting passwords", 1, 2); const e = await encryptSecure(JSON.stringify(sec), c.pass); P.set(tkS, 1); m.secure = { ...e.meta, git: sec.git ? 1 : 0 }; entries.push({ name: "secure.bin", data: e.data }); }
   }
   if (Object.keys(keep).length) m.settings = keep;
   if (!m.apps && !m.files && !m.pos && !m.settings && !m.winGeo && !m.startPins && !m.site && !m.secure) return winDialog("Nothing was selected.", [["OK", true]]);
@@ -4121,7 +4215,8 @@ async function doImport(file) {
   let ents, m;
   try { ents = await readZip(file); m = JSON.parse(new TextDecoder().decode(await ents.find(e => e.name === "manifest.json").data())); if (m.app !== "vus-os") throw 0; }
   catch { return winDialog("That file is not a VUS-OS backup.", [["OK", true]]); }
-  const parts = [m.apps && `${m.apps.length} apps`, m.files && (m.bgOnly ? "background picture" : `${m.files.length} files`), m.folders && `${m.folders.length} folders`, m.pos && "desktop positions", m.favs && m.favs.length && `${m.favs.length} favorites`, m.winGeo && "window positions", m.startPins && "Start menu tiles", m.pinned && m.pinned.length && "taskbar pins", m.site && `${m.site.keys + (m.site.app || 0)} saved items from other pages and apps${m.site.dbs ? " and " + m.site.dbs + " database" + (m.site.dbs === 1 ? "" : "s") : ""}`, m.secure && "saved passwords (encrypted)", m.settings && "settings"].filter(Boolean);
+  const lg = langBackupRead(m);
+  const parts = [m.apps && `${m.apps.length} apps`, lg.ids.length && `${lg.ids.length} language${lg.ids.length === 1 ? "" : "s"} (${lg.ids.join(", ")})`, Object.keys(lg.cfg).length && "Git name and email", m.files && (m.bgOnly ? "background picture" : `${m.files.length} files`), m.folders && `${m.folders.length} folders`, m.pos && "desktop positions", m.favs && m.favs.length && `${m.favs.length} favorites`, m.winGeo && "window positions", m.startPins && "Start menu tiles", m.pinned && m.pinned.length && "taskbar pins", m.site && `${m.site.keys + (m.site.app || 0)} saved items from other pages and apps${m.site.dbs ? " and " + m.site.dbs + " database" + (m.site.dbs === 1 ? "" : "s") : ""}`, m.secure && (m.secure.git ? "saved passwords and GitHub token (encrypted)" : "saved passwords (encrypted)"), m.settings && "settings"].filter(Boolean);
   if (!parts.length) return winDialog("That backup is empty.", [["OK", true]]);
   const mode = await winDialog(`This backup has: ${parts.join(", ")}.\n\nMerge adds what is missing and skips duplicates (backup settings overwrite the same settings here).\nReplace overwrites those same parts with the backup.`, [["Merge", "m"], ["Replace", "r"], ["Cancel", false]]);
   if (!mode) return;
@@ -4150,6 +4245,7 @@ async function doImport(file) {
   const P = XP = makeExportPanel("Importing backup", false, true);
   const tkI = m.files || m.folders ? P.add("Files and folders" + (m.files && m.files.length ? " (" + m.files.length + ")" : ""), (m.files || []).length || 1, 3, "f") : null;
   const tkS = P.add("Apps, settings and layout", 1, 1);
+  const tkL = lg.ids.length ? P.add("Languages (" + lg.ids.length + ")", lg.ids.length, 2) : null;
   const dbBytes = dbE.reduce((s, z) => s + (z.size || 1), 0), tkD = dbE.length ? P.addGroup("Saved data from other pages", dbBytes, Math.max(3, dbBytes / 1e6), t => t.nDone + " / " + dbE.length + " databases") : null;
   try {
   if (m.files || m.folders) {
@@ -4188,6 +4284,7 @@ async function doImport(file) {
   if (strs(m.startPins)) save("startPins", isRep ? strs(m.startPins) : [...new Set([...startKeys(), ...strs(m.startPins)])]);
   if (strs(m.pinned)) save("pinned", isRep ? strs(m.pinned) : [...new Set([...pinnedKeys(), ...strs(m.pinned)])]);
   P.set(tkS, 1);
+  if (lg.ids.length || Object.keys(lg.cfg).length) await langRestore(lg, isRep, P, tkL, notes);
   if (m.site && GUEST) notes.push("Saves from other pages were skipped in Guest mode.");
   else if (m.site) {
     const e = ents.find(z => z.name === "sitedata.json");
@@ -4204,10 +4301,11 @@ async function doImport(file) {
   if (secure) {
     if (secure.auth && (isRep || !hasPw())) { try { const a = JSON.parse(secure.auth); if (a && Array.isArray(a.pw) && a.pw.every(q => q && typeof q.v === "string")) putAuth(a); } catch { /* bad lock data is ignored */ } }
     restoreSiteKeys(secure.ls, isRep);
+    if (secure.git) { if (!gitTokOk(secure.git)) notes.push("The GitHub token in the backup didn't look right, so it was not restored."); else if (isRep || !gitTokGet()) { gitTokSet(secure.git); notes.push("GitHub token restored."); } else notes.push("You already have a GitHub token here, so the one in the backup was skipped (Replace uses the backup's)."); }
   } else if (m.secure && !GUEST) notes.push("Passwords were not restored.");
   else if (m.secure) notes.push("Passwords were skipped in Guest mode.");
   renderIcons(); renderPins(); if ($("#start").classList.contains("open")) drawStart(); applyTheme(); tick();
-  if (P.ended) notes.push("You ended the import early, so files and saved data that were not reached were not restored. Settings and layout were applied.");
+  if (P.ended) notes.push("You ended the import early, so files, languages and saved data that were not reached were not restored. Settings and layout were applied.");
   await P.finish(P.ended ? "import ended early" : "import finished", P.ended || notes.length ? 10000 : 1500);
   } finally { closeXP(); }
   notify(P.ended ? "Import ended early" : "Import finished", parts.join(", ") + (notes.length ? ". " + notes.join(" ") : ""));
