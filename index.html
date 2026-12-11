@@ -372,7 +372,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.10.2026 10:55 AM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.10.2026 9:09 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -3780,7 +3780,7 @@ async function countSiteDb(name) { // how many rows a database holds, so its pro
   const db = await idbOpen(name);
   try { let n = 0; for (const sn of [...db.objectStoreNames]) n += await new Promise((res, rej) => { const q = db.transaction(sn, "readonly").objectStore(sn).count(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); return n; } finally { db.close(); }
 }
-async function dumpSiteDb(name, parts, opt = {}) { // streams one IndexedDB database into parts as lines of JSON (first line = layout, then one row per line), so a big save can't run the tab out of memory and import can read it back row by row
+async function dumpSiteDb(name, parts, opt = {}) { // streams one IndexedDB database into parts as lines of JSON (first line = layout, then one row per line), so a big save can't run the tab out of memory and import can read it back row by row. opt.skip(key) = true leaves that row out without reading it
   const db = await idbOpen(name), J = JSON.stringify; let n = 0;
   const put = s => { parts.push(s); n += s.length; if (n > 4e6) { parts.splice(0, parts.length, new Blob(parts)); n = 0; } }; // fold the text into a Blob now and then so the strings can be freed
   try {
@@ -3791,6 +3791,7 @@ async function dumpSiteDb(name, parts, opt = {}) { // streams one IndexedDB data
       const sn = names[si];
       const keys = await new Promise((res, rej) => { const l = [], q = db.transaction(sn, "readonly").objectStore(sn).openKeyCursor(); q.onsuccess = () => { const c = q.result; if (c) { l.push(c.key); c.continue(); } else res(l); }; q.onerror = () => rej(q.error); }); // keys only, the rows are read one by one below
       for (let i = 0; i < keys.length; i++) {
+        if (opt.skip && opt.skip(keys[i])) continue; // left out on purpose (a game its app downloads again), so it is never read
         const v = await new Promise((res, rej) => { const q = db.transaction(sn, "readonly").objectStore(sn).get(keys[i]); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
         put(J({ s: si, k: await siteEnc(keys[i]), v: await siteEnc(v) }) + "\n");
         if (opt.onRow) opt.onRow(); if (opt.check) opt.check();
@@ -3822,8 +3823,8 @@ async function* ndjsonLines(src, onBytes, limit = Infinity) { // the lines of a 
     if (big) yield NDJSON_BIG; else if (len) yield parts.join("");
   } finally { try { await r.cancel(); } catch { /* already closed */ } }
 }
-async function restoreSiteDbStream(src, replace, opt = {}) { // restores one database written as lines (layout first, then one row per line). Returns { ok, name, rows, dups, failed, big, full, reason, stopped }: ok:false = not (fully) restored and reason says why. opt: gate() (a promise while paused), stop() ("skip" / "end" / ""), onBytes(n), onRow(rowsSoFar), gentle (true = small write batches and a rest after every one, for weak computers)
-  const res = { ok: false, name: "", rows: 0, dups: 0, failed: 0, big: 0, full: false, halt: false, reason: "", stopped: "" };
+async function restoreSiteDbStream(src, replace, opt = {}) { // restores one database written as lines (layout first, then one row per line). Returns { ok, name, rows, dups, failed, big, left, full, reason, stopped }: ok:false = not (fully) restored and reason says why. opt: gate() (a promise while paused), stop() ("skip" / "end" / ""), onBytes(n), onRow(rowsSoFar), gentle (true = small write batches and a rest after every one, for weak computers), skip(key) (true = leave that row out, and on Replace keep the rows like it that are already here; counted in left)
+  const res = { ok: false, name: "", rows: 0, dups: 0, failed: 0, big: 0, left: 0, full: false, halt: false, reason: "", stopped: "" };
   const it = ndjsonLines(src, opt.onBytes, ROW_MAX), sleep = ms => new Promise(r => setTimeout(r, ms));
   let db = null;
   try {
@@ -3836,7 +3837,13 @@ async function restoreSiteDbStream(src, replace, opt = {}) { // restores one dat
     try { db = have ? await idbOpen(d.name) : await idbOpen(d.name, Math.max(1, +d.version || 1), nd => d.stores.forEach(s => { const st = nd.createObjectStore(s.name, { keyPath: s.keyPath, autoIncrement: !!s.autoIncrement }); (s.indexes || []).forEach(i => st.createIndex(i.name, i.keyPath, { unique: !!i.unique, multiEntry: !!i.multiEntry })); })); }
     catch (e) { res.reason = e && e.message === "blocked" ? "another tab or window is using it right now" : "the browser would not open it (" + errText(e) + ")"; return res; }
     if (have && d.stores.some(s => !db.objectStoreNames.contains(s.name))) { res.reason = "it already exists here with a different layout"; return res; } // never bump a game's database version
-    if (replace && d.stores.length) await new Promise(r => { const tx = db.transaction(d.stores.map(s => s.name), "readwrite"); d.stores.forEach(s => tx.objectStore(s.name).clear()); tx.oncomplete = tx.onerror = tx.onabort = () => r(); });
+    if (replace && d.stores.length && opt.skip) { // Replace, but the rows this import leaves out (downloaded games) stay as they are here: only the other rows are removed first
+      for (const s of d.stores) {
+        const ks = await new Promise(r => { const q = db.transaction(s.name, "readonly").objectStore(s.name).getAllKeys(); q.onsuccess = () => r(q.result || []); q.onerror = () => r([]); }), del = ks.filter(k => !opt.skip(k));
+        if (del.length) await new Promise(r => { const tx = db.transaction(s.name, "readwrite"), st = tx.objectStore(s.name); del.forEach(k => st.delete(k)); tx.oncomplete = tx.onerror = tx.onabort = () => r(); });
+      }
+    } else if (replace && d.stores.length) await new Promise(r => { const tx = db.transaction(d.stores.map(s => s.name), "readwrite"); d.stores.forEach(s => tx.objectStore(s.name).clear()); tx.oncomplete = tx.onerror = tx.onabort = () => r(); });
+    const KEY_AT = /^\{"s":\d+,"k":"((?:[^"\\]|\\.)*)"/; // a row's key when it is plain text, read from the start of the line so a left-out game is never parsed whole
     let batch = [], size = 0, yt = Date.now();
     const bMax = opt.gentle ? 25 : 100, sMax = opt.gentle ? 1.5e6 : 4e6; // gentle mode writes smaller batches
     const flush = async () => { // writes the rows collected so far in one transaction, and waits until the browser says it is saved
@@ -3859,8 +3866,10 @@ async function restoreSiteDbStream(src, replace, opt = {}) { // restores one dat
       if (opt.gate) { const g = opt.gate(); if (g) await g; } // Pause waits here
       const stop = opt.stop && opt.stop(); if (stop) { res.stopped = stop; break; }
       if (nx.value === NDJSON_BIG) { res.big++; continue; }
+      if (opt.skip) { const km = KEY_AT.exec(nx.value.slice(0, 4000)); let k = null; if (km) { try { k = JSON.parse('"' + km[1] + '"'); } catch { k = null; } } if (k !== null && opt.skip(k)) { res.left++; continue; } }
       let x; try { x = JSON.parse(nx.value); } catch { res.failed++; continue; }
       if (!x || !Number.isInteger(x.s) || !d.stores[x.s] || typeof d.stores[x.s].name !== "string") { res.failed++; continue; }
+      if (opt.skip && "k" in x && opt.skip(siteDec(x.k))) { res.left++; continue; } // the same check for a row whose key could not be read from the start of its line
       batch.push(x); size += nx.value.length; if (opt.onRow) opt.onRow(res.rows + batch.length);
       if (batch.length >= bMax || size > sMax) {
         const t0 = Date.now(); await flush(); if (res.halt) break;
@@ -4027,9 +4036,28 @@ async function cacheRestore(list, ents, P, tk, notes) { // puts the songs back: 
   const stopped = P.ended || P.skip, miss = failed + (todo.length - n); P.canSkip(false); P.skip = false; P.status("");
   if (miss) notes.push(miss + " downloaded item" + (miss === 1 ? " was" : "s were") + " not restored" + (off ? " (GitHub and jsDelivr didn't answer)" : full ? " (the browser's storage is full)" : stopped ? " (you stopped it)" : "") + ". Import the backup again (Merge) to try the rest: what is already here is skipped.");
 }
+// ----- Downloaded games in a backup. Some apps keep the games they downloaded in their own database (VUSL: "VUSL_V17_DB", one row per game, key "vusl" + \u0001 + file name; the old VUSL_V16_DB used "vusl:" + file name). The app downloads a missing game again by itself the first time it is opened, so Export and Import can leave those rows out when you untick them. Every other row (VUSL's "external" games, the ones you uploaded yourself) is always kept, because it can't be downloaded again. Another app = one more entry in GAME_DBS. -----
+const GAME_DBS = [{ app: "VUSL", label: "VUSL games", name: /^VUSL_V\d+_DB$/i, ranges: [["vusl\u0001", "vusl\u0002"], ["vusl:", "vusl;"]] }];
+const gameDbOf = n => (typeof n === "string" && GAME_DBS.find(g => g.name.test(n))) || null;
+const gameKey = (g, k) => typeof k === "string" && g.ranges.some(([a, b]) => k >= a && k < b); // a row the app can download again by itself
+async function gameDbCount(name) { // how many downloaded games a database holds (only the keys are counted, no game is read)
+  const g = gameDbOf(name); if (!g) return 0;
+  const db = await idbOpen(name);
+  try { let n = 0; for (const sn of [...db.objectStoreNames]) for (const [a, b] of g.ranges) n += await new Promise((res, rej) => { const q = db.transaction(sn, "readonly").objectStore(sn).count(IDBKeyRange.bound(a, b, false, true)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); return n; } finally { db.close(); }
+}
+async function gameDbScan(dbs) { // the apps in GAME_DBS that have downloaded games here: [{ ...entry, dbs: Map(database name -> games), games }]
+  const out = [];
+  for (const g of GAME_DBS) {
+    const m = new Map();
+    for (const n of dbs) if (g.name.test(n)) { try { const c = await gameDbCount(n); if (c) m.set(n, c); } catch { /* not counted: that database is saved whole, as before */ } }
+    if (m.size) out.push({ ...g, dbs: m, games: [...m.values()].reduce((a, b) => a + b, 0) });
+  }
+  return out;
+}
 async function exportPicker() { // resolves with the ticked options (apps, files, pos, startmenu, settings groups, site + groups[] + dbs[], passwords + pass) or null
   const sc = GUEST ? { groups: {}, secret: {}, dbs: [], appKeys: [] } : await scanSiteData(), nSec = Object.values(sc.secret).reduce((t, l) => t + l.length, 0);
   const cs = await cacheScan(); // downloaded songs and the like (see CACHE_SAVE)
+  const gs = GUEST ? [] : await gameDbScan(sc.dbs), gOn = LS("xpGames", {}); // downloaded games (see GAME_DBS); your last choice for each app is remembered
   return new Promise(res => {
     const o = document.createElement("div"); o.className = "dlg";
     const cb = (n, t, sub, off) => `<label style="display:flex;gap:8px;align-items:center;margin:6px 0 6px ${sub ? 26 : 0}px"><input type="checkbox" data-c="${n}" ${off ? "" : "checked"}>${t}</label>`;
@@ -4039,12 +4067,14 @@ async function exportPicker() { // resolves with the ticked options (apps, files
     const langBox = lbWhat ? cb("langs", "Languages and Git settings") + '<p style="font-size:12px;opacity:.7;margin:0 0 6px 26px">Saves ' + lbWhat + ". The Git token is never saved here (it only goes in under Passwords and logins, encrypted). Import downloads the languages again from the VUS-OS repo, so the backup holds no code.</p>" : "";
     const mbT = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB", pnote = 'font-size:12px;opacity:.7;margin:0 0 6px 26px';
     const cacheBox = cs.map((c, i) => cb("cache" + i, esc(c.label) + " (" + c.urls.length + ")") + `<p style="${pnote}">Saves the list of ${c.urls.length} ${esc(c.what)} you downloaded${c.bytes ? " (about " + mbT(c.bytes) + " on this device)" : ""}. Import downloads them again from GitHub, so you need a connection then.</p>` + cb("cachefiles" + i, "Also copy the " + esc(c.what) + " into the backup", 1, 1) + `<p style="${pnote}">They then come back without a connection, but the backup gets ${c.bytes ? "about " + mbT(c.bytes) : "much"} bigger.${c.bytes > 3.5e9 ? " That is too big: a backup can't be over 4 GB." : ""}</p>`).join("");
+    const gameBox = gs.map((g, i) => cb("games" + i, esc(g.label) + " (" + g.games + ")", 1, gOn && gOn[g.app] === false) + `<p style="${pnote}">The games ${esc(g.app)} downloaded. Untick to leave them out and make the backup much smaller: ${esc(g.app)} downloads a game again the first time you open it, so you need a connection then. Games you uploaded to ${esc(g.app)} yourself are always saved. Your choice is remembered.</p>`).join("");
     const pwBox = GUEST ? "" : `<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(128,128,128,.4)">${cb("passwords", "Passwords and logins", 0, 1)}<p style="font-size:12px;opacity:.75;margin:0 0 6px 26px">Off by default. Includes your VUS-OS lock passwords${gitTokGet() ? (nSec ? ", your GitHub token" : " and your GitHub token") : ""}${nSec ? ` and ${nSec} saved login/token item${nSec === 1 ? "" : "s"} from other pages` : ""}. They are encrypted in the file, and you need the passphrase below to restore them.</p><div class="xpw" style="display:none;margin-left:26px"><input class="xp1" type="password" autocomplete="new-password" placeholder="Passphrase (8+ characters)" style="${inp};margin-bottom:6px"><input class="xp2" type="password" autocomplete="new-password" placeholder="Repeat passphrase" style="${inp}"><div class="xmsg" style="color:#f87171;font-size:12px;min-height:16px;margin-top:4px"></div></div></div>`;
-    o.innerHTML = `<div class="dlgb" style="display:flex;flex-direction:column;max-height:90vh"><div style="padding:14px 16px 0"><p style="margin-bottom:8px"><b>Export</b><br>Choose what to save.${GUEST ? "" : " Passwords stay out unless you turn them on at the bottom."}</p></div><div style="overflow:auto;padding:0 16px;flex:1;min-height:0">${cb("apps", "Downloaded apps")}${langBox}${cb("files", "Files and custom apps (text, HTML, music, video, anything you uploaded)")}${cb("pos", "Desktop positions (where icons sit)")}${cb("startmenu", "Start menu tiles and taskbar pins")}${cb("settings", "Settings")}${cb("appearance", "Appearance (theme, accent, background, icon size, app icons, name)", 1)}${cb("cursor", "Cursor (shape, size, colors, your own image)", 1)}${cb("clock", "Clock (24-hour time)", 1)}${cb("windows", "Windows (snap, remembered positions, keyboard shortcut switches)", 1)}${cb("system", "Updates, storage and Recycle Bin", 1)}${siteBox}${cacheBox}${pwBox}</div><div class="dlgf" style="margin:0;padding:12px 16px"><button data-ok="1">Export</button><button>Cancel</button></div></div>`;
+    o.innerHTML = `<div class="dlgb" style="display:flex;flex-direction:column;max-height:90vh"><div style="padding:14px 16px 0"><p style="margin-bottom:8px"><b>Export</b><br>Choose what to save.${GUEST ? "" : " Passwords stay out unless you turn them on at the bottom."}</p></div><div style="overflow:auto;padding:0 16px;flex:1;min-height:0">${cb("apps", "Downloaded apps")}${langBox}${cb("files", "Files and custom apps (text, HTML, music, video, anything you uploaded)")}${cb("pos", "Desktop positions (where icons sit)")}${cb("startmenu", "Start menu tiles and taskbar pins")}${cb("settings", "Settings")}${cb("appearance", "Appearance (theme, accent, background, icon size, app icons, name)", 1)}${cb("cursor", "Cursor (shape, size, colors, your own image)", 1)}${cb("clock", "Clock (24-hour time)", 1)}${cb("windows", "Windows (snap, remembered positions, keyboard shortcut switches)", 1)}${cb("system", "Updates, storage and Recycle Bin", 1)}${siteBox}${gameBox}${cacheBox}${pwBox}</div><div class="dlgf" style="margin:0;padding:12px 16px"><button data-ok="1">Export</button><button>Cancel</button></div></div>`;
     o.onchange = e => {
       const t = e.target, n = t.dataset.c;
       if (n === "settings") o.querySelectorAll("[data-c=appearance],[data-c=cursor],[data-c=clock],[data-c=windows],[data-c=system]").forEach(c => c.checked = t.checked);
       else if (n === "passwords") o.querySelector(".xpw").style.display = t.checked ? "block" : "none";
+      else if (n === "site") o.querySelectorAll('[data-c^="games"]').forEach(c => { c.disabled = !t.checked; }); // the games switches only work with "Save most apps data"
       else if (/^cache\d+$/.test(n)) { const sub = o.querySelector('[data-c="cachefiles' + n.slice(5) + '"]'); if (sub) { sub.disabled = !t.checked; if (!t.checked) sub.checked = false; } } // the files switch only works with the list switch
     };
     o.onclick = e => {
@@ -4061,6 +4091,8 @@ async function exportPicker() { // resolves with the ticked options (apps, files
       r.dbs = r.site ? sc.dbs : [];
       r.appKeys = r.site ? sc.appKeys : [];
       r.cache = cs.map((c, i) => r["cache" + i] ? { ...c, files: !!r["cachefiles" + i] } : null).filter(Boolean); // downloaded songs: which caches, and with or without the files
+      r.gameScan = gs; r.gamesOff = r.site ? gs.filter((g, i) => !r["games" + i]) : []; // apps whose downloaded games stay out of this backup
+      if (r.site && gs.length) { try { const k = LS("xpGames", {}), kk = k && typeof k === "object" && !Array.isArray(k) ? k : {}; gs.forEach((g, i) => { kk[g.app] = !!r["games" + i]; }); save("xpGames", kk); } catch { /* remembering is optional */ } }
       r.siteScan = sc; o.remove(); res(r);
     };
     document.body.appendChild(o);
@@ -4162,12 +4194,13 @@ async function doExport() {
     const ls = {}, idb = [], ap = {};
     for (const k of c.appKeys) { const v = localStorage.getItem(k); if (v !== null) ap[k] = v; } // Notes and other VUS-OS apps' data
     for (const g of c.groups) for (const k of sc.groups[g] || []) { const v = localStorage.getItem(k); if (v !== null) ls[k] = v; }
-    const dbT = [];
-    for (const n of c.dbs) { let cnt = 1; try { cnt = await countSiteDb(n); } catch { /* counted as it goes */ } dbT.push([n, P.add("Saved data: " + n, cnt, Math.max(0.2, cnt * 0.2), "r")]); }
-    for (const [n, tk] of dbT) { const p = []; let rc = 0; try { await dumpSiteDb(n, p, { check: P.check, onRow: () => { rc++; P.set(tk, tk.done + 1); } }); idb.push({ n, p, rows: rc }); } catch (err) { if (err && err.message === "Export cancelled") throw err; unread.push(n); } P.set(tk, tk.total); } // a database that fails halfway is skipped whole and listed
+    const dbT = [], gOff = new Map(), gIn = new Map(); // databases whose downloaded games are left out (name -> how many), and how many games the others hold
+    for (const g of c.gameScan || []) for (const [n, k] of g.dbs) ((c.gamesOff || []).includes(g) ? gOff : gIn).set(n, k);
+    for (const n of c.dbs) { let cnt = 1; try { cnt = await countSiteDb(n); } catch { /* counted as it goes */ } if (gOff.has(n)) cnt = Math.max(1, cnt - gOff.get(n)); dbT.push([n, P.add("Saved data: " + n + (gOff.has(n) ? " (games left out)" : ""), cnt, Math.max(0.2, cnt * 0.2), "r")]); }
+    for (const [n, tk] of dbT) { const p = [], g = gOff.has(n) ? gameDbOf(n) : null; let rc = 0; try { await dumpSiteDb(n, p, { check: P.check, onRow: () => { rc++; P.set(tk, tk.done + 1); }, skip: g ? k => gameKey(g, k) : null }); idb.push({ n, p, rows: rc }); } catch (err) { if (err && err.message === "Export cancelled") throw err; unread.push(n); } P.set(tk, tk.total); } // a database that fails halfway is skipped whole and listed
     if (Object.keys(ls).length || idb.length || Object.keys(ap).length) {
-      const dl = []; // the name, size and row count of every saved database go into the manifest, so Import can list them without opening the files
-      idb.forEach((x, i) => { const bl = new Blob(x.p), file = "sitedb/" + i + ".ndjson"; dl.push({ file, name: x.n, bytes: bl.size, rows: x.rows }); entries.push({ name: file, blob: bl, pack: true }); }); // one file per database, one row per line, so import can restore it row by row
+      const dl = []; // the name, size and row count of every saved database go into the manifest, so Import can list them without opening the files. A games database also says how many games it holds (games) or how many were left out (gamesLeft)
+      idb.forEach((x, i) => { const bl = new Blob(x.p), file = "sitedb/" + i + ".ndjson"; dl.push({ file, name: x.n, bytes: bl.size, rows: x.rows, ...(gameDbOf(x.n) ? gOff.has(x.n) ? { gamesLeft: gOff.get(x.n) } : { games: gIn.get(x.n) || 0 } : {}) }); entries.push({ name: file, blob: bl, pack: true }); }); // one file per database, one row per line, so import can restore it row by row
       entries.push({ name: "sitedata.json", data: new TextEncoder().encode(JSON.stringify({ ls, app: ap })) }); m.site = { keys: Object.keys(ls).length, dbs: idb.length, app: Object.keys(ap).length, dbList: dl };
     }
   }
@@ -4205,7 +4238,7 @@ async function doExport() {
   const zip = await makeZip(entries, { check: P.check, onBytes: bump, onEntry: bump });
   const dn = new Date(), pad = n => String(n).padStart(2, "0"), fname = "vus-os-backup " + (dn.getMonth() + 1) + "." + dn.getDate() + "." + dn.getFullYear() + " " + pad(dn.getHours()) + "-" + pad(dn.getMinutes()) + ".zip"; // month.day.year 24-hour time (a colon can't be used in file names)
   P.check(); dlBlob(fname, zip);
-  notify("Backup saved", fname + " was downloaded." + (unread.length ? " Could not read: " + unread.join(", ") + "." : ""));
+  notify("Backup saved", fname + " was downloaded." + (unread.length ? " Could not read: " + unread.join(", ") + "." : "") + (c.site && c.gamesOff && c.gamesOff.length ? " Left out: " + c.gamesOff.map(g => g.games + " " + g.label).join(", ") + "." : ""));
   await P.finish("Backup ready. Your browser is now saving the file, which can take a minute for a big backup.", 20000); // the panel stays so there is feedback while the browser writes the download
 }
 function pickBackup() { const i = document.createElement("input"); i.type = "file"; i.accept = ".zip,application/zip"; i.onchange = () => i.files[0] && doImport(i.files[0]); i.click(); }
@@ -4214,19 +4247,26 @@ async function peekDbName(en) { // a saved database's name is on the first line 
 }
 const dbSizeText = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
 const DB_BIG = 100e6; // a saved database over about 100 MB is marked "big" in the import list
-function pickImportDbs(dbE, m, isRep) { // asks which saved databases to restore (all ticked, big ones marked), whether to use gentle mode and whether to skip databases already restored. Resolves { ents, names, gentle, id, leftNames, doneNames } or null when cancelled
+function pickImportDbs(dbE, m, isRep) { // asks which saved databases to restore (all ticked, big ones marked), whether to bring back an app's downloaded games (see GAME_DBS), whether to use gentle mode and whether to skip databases already restored. Resolves { ents, names, gentle, id, leftNames, doneNames, gamesOff } or null when cancelled; gamesOff[file] = true: leave that database's downloaded games out
   const known = {}; for (const x of (m.site && Array.isArray(m.site.dbList) ? m.site.dbList : [])) if (x && typeof x.file === "string" && typeof x.name === "string") known[x.file] = x; // names and sizes written by newer backups; older ones are read from the files
   const id = m.date ? String(m.date) : "", doneDbs = (id && (LS("importDone", {})[id] || {}).dbs) || {};
   const isDone = nm => !!nm && (doneDbs["d:" + nm] === "r" || (!isRep && doneDbs["d:" + nm] === "m"));
   const nm = dbE.map(en => (known[en.name] ? known[en.name].name : void 0)), sz = dbE.map(en => en.size || (known[en.name] && +known[en.name].bytes) || 0), rw = dbE.map(en => (known[en.name] && +known[en.name].rows) || 0), auto = [];
+  const gn = dbE.map(en => (known[en.name] && Number.isInteger(known[en.name].games) && known[en.name].games >= 0 ? known[en.name].games : null)), gl = dbE.map(en => (known[en.name] && Number.isInteger(known[en.name].gamesLeft) && known[en.name].gamesLeft > 0 ? known[en.name].gamesLeft : 0)); // games in a games database: how many it holds (null = not written down, older backup) and how many were left out when it was made
   return new Promise(res => {
     const o = document.createElement("div"); o.className = "dlg";
-    const rows = dbE.map((en, i) => `<label style="display:flex;gap:8px;align-items:center;margin:5px 0"><input type="checkbox" data-i="${i}" checked><span class="pn" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><span class="pz" style="opacity:.75;font-size:12px;white-space:nowrap">${sz[i] ? dbSizeText(sz[i]) + (rw[i] ? ", " + rw[i].toLocaleString() + " rows" : "") : ""}</span><span class="pt" style="font-size:12px;white-space:nowrap"></span></label>`).join("");
+    const rows = dbE.map((en, i) => `<label style="display:flex;gap:8px;align-items:center;margin:5px 0"><input type="checkbox" data-i="${i}" checked><span class="pn" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><span class="pz" style="opacity:.75;font-size:12px;white-space:nowrap">${sz[i] ? dbSizeText(sz[i]) + (rw[i] ? ", " + rw[i].toLocaleString() + " rows" : "") : ""}</span><span class="pt" style="font-size:12px;white-space:nowrap"></span></label><div data-gw="${i}" hidden style="margin:-2px 0 6px 26px;font-size:12px"></div>`).join("");
     const lnk = "cursor:pointer;text-decoration:underline";
     o.innerHTML = `<div class="dlgb" style="display:flex;flex-direction:column;max-height:90vh;width:min(560px,94vw)"><div style="padding:14px 16px 0"><p style="margin-bottom:6px"><b>Saved data from other pages</b><br>Choose which saved databases to restore. A big one can take very long, or run a weak computer out of memory, so you can leave it out here.</p><div style="font-size:12px;margin-bottom:6px"><span data-a="all" style="${lnk}">Select all</span> · <span data-a="none" style="${lnk}">Select none</span> · <span data-a="big" style="${lnk}">Untick big ones</span><span class="pc" style="float:right;opacity:.75"></span></div></div><div style="overflow:auto;padding:0 16px;flex:1;min-height:0">${rows}</div><div style="padding:8px 16px 0"><div class="ps" hidden><label style="display:flex;gap:8px;align-items:center;margin:6px 0 2px"><input type="checkbox" data-s checked>Skip databases already restored from this backup</label><p style="font-size:12px;opacity:.7;margin:0 0 6px 26px">A retry then doesn't read them again.</p></div><label style="display:flex;gap:8px;align-items:center;margin:6px 0 2px"><input type="checkbox" data-g ${LS("gentleImport", false) ? "checked" : ""}>Gentle mode</label><p style="font-size:12px;opacity:.7;margin:0 0 6px 26px">Writes in smaller steps and rests in between. Slower, but easier on weak computers like a Chromebook. Your choice is remembered.</p><div class="pm" style="font-size:12px;opacity:.7;min-height:16px"></div></div><div class="dlgf" style="margin:0;padding:12px 16px"><button data-ok="1">Start import</button><button>Cancel</button></div></div>`;
-    const q = s => o.querySelector(s), box = i => q('[data-i="' + i + '"]'), lab = i => box(i).parentNode, skipOn = () => q("[data-s]").checked;
-    const count = () => { let n = 0, b = 0; dbE.forEach((en, i) => { if (box(i).checked) { n++; b += sz[i]; } }); q(".pc").textContent = n + " of " + dbE.length + " selected" + (b ? " · " + dbSizeText(b) : ""); };
+    const q = s => o.querySelector(s), box = i => q('[data-i="' + i + '"]'), lab = i => box(i).parentNode, skipOn = () => q("[data-s]").checked, gbox = i => q('[data-gm="' + i + '"]');
+    const count = () => { let n = 0, b = 0; dbE.forEach((en, i) => { if (box(i).checked) { n++; b += sz[i]; } const gm = gbox(i); if (gm) gm.disabled = !box(i).checked; }); q(".pc").textContent = n + " of " + dbE.length + " selected" + (b ? " · " + dbSizeText(b) : ""); }; // a games tick only works while its database is ticked
     const paint = i => { // shows the name and the tags of one row (called again when its name has been read)
+      const g = gameDbOf(nm[i]), gw = q('[data-gw="' + i + '"]');
+      if (g && !gw.dataset.on && (gl[i] || gn[i] !== 0)) { // a games database (VUSL): a tick for its downloaded games, or a line saying they are not in this backup
+        gw.dataset.on = "1"; gw.hidden = false;
+        gw.innerHTML = gl[i] ? `<span style="opacity:.75">The ${gl[i]} downloaded ${esc(g.label)} were left out of this backup when it was made. ${esc(g.label)} already in this browser stay as they are.</span>` : `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-gm="${i}" checked>Include the downloaded ${esc(g.label)}${gn[i] ? " (" + gn[i] + ")" : ""}</label><p style="opacity:.7;margin:2px 0 0 26px">Untick to bring back only the rest, like games you uploaded yourself. ${esc(g.label)} already in this browser stay as they are, and ${esc(g.app)} downloads a game again the first time you open it.</p>`;
+        const gm = gbox(i); if (gm) gm.disabled = !box(i).checked;
+      }
       const done = isDone(nm[i]);
       lab(i).querySelector(".pn").textContent = nm[i] || (nm[i] === void 0 ? "Database " + (i + 1) + " (reading name...)" : "Database " + (i + 1));
       lab(i).querySelector(".pt").innerHTML = (sz[i] >= DB_BIG ? '<span style="color:#fbbf24">big</span>' : "") + (sz[i] >= DB_BIG && done ? " · " : "") + (done ? '<span style="opacity:.75">restored earlier</span>' : "");
@@ -4245,9 +4285,9 @@ function pickImportDbs(dbE, m, isRep) { // asks which saved databases to restore
       if (a) { dbE.forEach((en, i) => { box(i).checked = a.dataset.a === "all" ? true : a.dataset.a === "none" ? false : !(sz[i] >= DB_BIG); }); count(); return; }
       const b = e.target.closest("button"); if (!b) return;
       if (!b.dataset.ok) return finish(null);
-      const pick = dbE.map((en, i) => box(i).checked), names = {}, leftNames = [], doneNames = [];
-      dbE.forEach((en, i) => { if (nm[i]) names[en.name] = nm[i]; if (!pick[i]) (isDone(nm[i]) ? doneNames : leftNames).push(nm[i] || "database " + (i + 1)); });
-      finish({ ents: dbE.filter((en, i) => pick[i]), names, gentle: q("[data-g]").checked, id, leftNames, doneNames });
+      const pick = dbE.map((en, i) => box(i).checked), names = {}, leftNames = [], doneNames = [], gamesOff = {};
+      dbE.forEach((en, i) => { if (nm[i]) names[en.name] = nm[i]; if (!pick[i]) (isDone(nm[i]) ? doneNames : leftNames).push(nm[i] || "database " + (i + 1)); else if (gameDbOf(nm[i]) && (gl[i] || (gbox(i) && !gbox(i).checked))) gamesOff[en.name] = true; }); // games left out when the backup was made are treated like unticked ones, so Replace keeps the games already here
+      finish({ ents: dbE.filter((en, i) => pick[i]), names, gentle: q("[data-g]").checked, id, leftNames, doneNames, gamesOff });
     };
     document.addEventListener("keydown", kd, true); document.body.appendChild(o); q("button[data-ok]").focus();
     (async () => { // names the backup did not list are read from the first line of each file
@@ -4274,24 +4314,25 @@ async function restoreSiteDbEntries(dbE, isRep, P, grp, notes, opt = {}) { // re
   P.status("Reading the list of saved databases...");
   const names = []; for (const en of dbE) names.push((opt.names && opt.names[en.name]) || (await peekDbName(en)) || "database " + (names.length + 1)); // names already read for the import list are not read again
   const kids = dbE.map((en, i) => P.addKid(grp, names[i], en.size, "b")), sync = () => P.set(grp, kids.reduce((s, k) => s + (k.fin ? k.total : k.done), 0));
-  const bad = [], part = []; let big = 0, failed = 0, full = false;
+  const bad = [], part = [], gLeft = new Map(); let big = 0, failed = 0, full = false; // gLeft: games entry -> how many of its downloaded games were left out
   for (let i = 0; i < dbE.length; i++) {
-    const en = dbE[i], kid = kids[i], nm = names[i];
+    const en = dbE[i], kid = kids[i], nm = names[i], g = opt.gamesOff && opt.gamesOff[en.name] ? gameDbOf(nm) : null;
     if (!P.ended) { const g = P.gate(); if (g) await g; }
     if (P.ended) { kid.note = "not restored"; kid.fin = true; continue; }
     P.skip = false; P.canSkip(true); grp.note = nm; kid.note = "starting..."; P.status("Restoring " + nm + " (" + (i + 1) + " of " + dbE.length + ")" + (opt.gentle ? ", gentle mode" : "")); P.reveal(kid); P.draw(true);
     let r;
-    try { r = await restoreSiteDbStream(await en.stream(), isRep, { gentle: !!opt.gentle, gate: P.gate, stop: P.stopNow, onBytes: n => { P.set(kid, kid.done + n); sync(); }, onRow: n => { kid.note = n.toLocaleString() + " rows"; } }); }
-    catch (err) { r = { ok: false, name: nm, rows: 0, failed: 0, big: 0, full: false, reason: errText(err), stopped: "" }; }
+    try { r = await restoreSiteDbStream(await en.stream(), isRep, { gentle: !!opt.gentle, gate: P.gate, stop: P.stopNow, skip: g ? k => gameKey(g, k) : null, onBytes: n => { P.set(kid, kid.done + n); sync(); }, onRow: n => { kid.note = n.toLocaleString() + " rows"; } }); }
+    catch (err) { r = { ok: false, name: nm, rows: 0, failed: 0, big: 0, left: 0, full: false, reason: errText(err), stopped: "" }; }
     P.canSkip(false); kid.fin = true; grp.nDone++; grp.note = "";
-    big += r.big; failed += r.failed; if (r.full) full = true;
-    if (r.ok) { markDbDone(opt.id, r.name || nm, isRep); P.set(kid, kid.total); kid.note = r.rows.toLocaleString() + " rows" + (r.dups ? ", " + r.dups.toLocaleString() + " already there" : "") + (r.failed ? ", " + r.failed + " failed" : ""); }
+    big += r.big; failed += r.failed; if (r.full) full = true; if (g && r.left) gLeft.set(g, (gLeft.get(g) || 0) + r.left);
+    if (r.ok) { if (!r.left) markDbDone(opt.id, r.name || nm, isRep); /* with games left out it is not marked as restored, so a later import can still bring them back */ P.set(kid, kid.total); kid.note = r.rows.toLocaleString() + " rows" + (r.dups ? ", " + r.dups.toLocaleString() + " already there" : "") + (r.failed ? ", " + r.failed + " failed" : "") + (r.left ? ", " + r.left.toLocaleString() + " games left out" : ""); }
     else if (r.stopped) { kid.note = r.stopped === "skip" ? "skipped" : "ended"; part.push(r.name || nm); }
     else { kid.note = "failed"; bad.push((r.name || nm) + " (" + r.reason + ")"); }
     sync(); P.draw(true);
     if (opt.gentle && i < dbE.length - 1 && !P.ended) await new Promise(r => setTimeout(r, 400)); // a short breather between databases
   }
   sync(); P.status("");
+  for (const [g, n] of gLeft) notes.push("Left out " + n.toLocaleString() + " downloaded " + g.label + ", as you chose. " + g.app + " downloads a game again the first time you open it.");
   if (part.length) notes.push("Stopped before finishing (may be partly restored): " + part.join(", ") + ".");
   if (bad.length) notes.push("Could not restore: " + bad.join("; ") + ".");
   if (failed) notes.push(failed.toLocaleString() + " rows could not be written" + (full ? " because the browser's storage is full" : "") + ".");
@@ -4324,7 +4365,7 @@ async function doImport(file) {
   const notes = []; let dbE = m.site && !GUEST ? ents.filter(z => /^sitedb\/\d+\.ndjson$/.test(z.name)) : [], dbOpt = {};
   if (dbE.length) { // pick the saved databases first, so a giant one can be left out before anything starts
     const pk = await pickImportDbs(dbE, m, isRep); if (!pk) return;
-    dbE = pk.ents; dbOpt = { names: pk.names, gentle: pk.gentle, id: pk.id };
+    dbE = pk.ents; dbOpt = { names: pk.names, gentle: pk.gentle, id: pk.id, gamesOff: pk.gamesOff };
     if (pk.leftNames.length) notes.push("Saved databases you left out: " + pk.leftNames.join(", ") + ".");
     if (pk.doneNames.length) notes.push("Skipped because they were already restored earlier: " + pk.doneNames.join(", ") + ".");
   }

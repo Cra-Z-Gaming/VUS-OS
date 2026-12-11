@@ -1,3 +1,8 @@
+12.10.2026 9:09 PM
+- New: you choose whether a backup holds your VUSL games. Export has a new switch under "Save most apps data": "VUSL games", with the number of games VUSL downloaded. Untick it and the backup leaves those games out, so it gets much smaller (they are usually the biggest part of a backup). VUSL downloads a game again the first time you open it, so you need a connection then. Games you uploaded to VUSL yourself are always saved, because they can't be downloaded again. Your choice is remembered for the next export.
+- New: Import lets you choose too. In the list of saved data, a VUSL database has its own tick, "Include the downloaded VUSL games". Untick it to bring back everything else (like your uploaded games) without the downloaded ones. This also works with older backups.
+- VUSL games already in this browser are never removed by an import that leaves the games out, not even with Replace. That includes importing a backup that was made without them.
+
 12.10.2026 10:55 AM
 - New: the Gallery keeps pictures, videos and music that belong to games, websites and downloaded program folders in their own section. When you have such files, two buttons appear at the top: "Your files" (your own photos, the default) and "Programs and websites". A folder counts as a program or website when it holds a page, script or style file (like index.html, a .js or .css file), and everything inside it counts too, including its sub-folders. Loose pictures on the Desktop always stay in "Your files". The search, Location box, tabs and viewer all work inside the section you have open. If you have no such files, the Gallery looks exactly as before.
 

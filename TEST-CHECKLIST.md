@@ -98,3 +98,12 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 - [ ] Offline with a list-only backup: the import gives up after a few songs and ends with a note that GitHub and jsDelivr didn't answer. Go online and Import (Merge) again: it finishes the rest.
 - [ ] During a long song import press Pause (nothing moves), Resume, then End import: it stops, the note says you stopped it, and a second import finishes the rest.
 - [ ] The sign-in after an import (reported Dec 9, not fixed yet): export with "Save most apps data" ON, import into the other browser or address, open MZK. If you are not signed in, press F12, copy the red errors from the Console and tell Claude (the new web address may need adding under Authorized domains in Firebase).
+
+## 14. New on 12.10.2026 9:09 PM (choose whether a backup holds your VUSL games). Push index.html and upd.txt first
+- [ ] Open VUSL and play two or three games so they are downloaded. Settings > Storage & backup > Export: under "Save most apps data" there is a ticked "VUSL games (N)" switch. Untick "Save most apps data": the games switch greys out. Tick it again.
+- [ ] Untick "VUSL games" and Export. The .zip is much smaller than before (the games were 1.5 GB of your Nov 15 backup). The "Backup saved" note says "Left out: N VUSL games".
+- [ ] Open Export again: "VUSL games" is still unticked (your choice is remembered). Cancel.
+- [ ] In another browser or profile (or after Settings > Delete all), Import that small file, Merge. In the "Saved data from other pages" list, VUSL_V17_DB says the downloaded VUSL games were left out when the backup was made. After the import, open VUSL and a game you had played: it downloads again (you need a connection) and then runs.
+- [ ] Make a backup WITH the games (tick "VUSL games" again). Import it, Merge: VUSL_V17_DB has a ticked "Include the downloaded VUSL games (N)". Untick it and start: the note at the end says "Left out N downloaded VUSL games". Import the same file again with the tick on: the games come back.
+- [ ] If you ever upload a game into VUSL yourself: export with "VUSL games" unticked, import elsewhere, and check that your uploaded game is still there.
+- [ ] An older backup, like your original Nov 15 .zip if you still have it: Import, Merge. After VUSL_V17_DB's name appears in the list, it gets the "Include the downloaded VUSL games" tick (no number, because that backup didn't record one). Untick it: the import skips the games and finishes faster.
