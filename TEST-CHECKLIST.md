@@ -107,3 +107,8 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 - [ ] Make a backup WITH the games (tick "VUSL games" again). Import it, Merge: VUSL_V17_DB has a ticked "Include the downloaded VUSL games (N)". Untick it and start: the note at the end says "Left out N downloaded VUSL games". Import the same file again with the tick on: the games come back.
 - [ ] If you ever upload a game into VUSL yourself: export with "VUSL games" unticked, import elsewhere, and check that your uploaded game is still there.
 - [ ] An older backup, like your original Nov 15 .zip if you still have it: Import, Merge. After VUSL_V17_DB's name appears in the list, it gets the "Include the downloaded VUSL games" tick (no number, because that backup didn't record one). Untick it: the import skips the games and finishes faster.
+
+## 15. New on 12.11.2026 7:37 AM (real click and key sounds). Push the assets folder (assets/sounds/mouseclick.wav and keyclick.wav), index.html and upd.txt first
+- [ ] Reload the OS once it is pushed. Click on the Desktop: you hear a real mouse click instead of a beep. Type in Notes: each key press makes a keyboard-like sound (holding a key down plays it once).
+- [ ] Settings > Cursor > Sounds: both Test buttons play the new sounds; the volume sliders and on/off switches work.
+- [ ] Turn the Wi-Fi off and reload: the sounds still play (the OS keeps its own copy).

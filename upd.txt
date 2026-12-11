@@ -1,3 +1,6 @@
+12.11.2026 7:37 AM
+- New: real click and key sounds. The two sound files were missing from the OS's files, so until now every click and key press played the built-in beep. Now the mouse click is a real recorded mouse click and the key press sounds like a keyboard key. Both are free recordings from Kenney.nl (CC0, free for any use). They live in the new assets folder (assets/sounds), download once and are kept, so they also work offline. Turn them on or off, change the volume or test them in Settings > Cursor > Sounds.
+
 12.10.2026 9:09 PM
 - New: you choose whether a backup holds your VUSL games. Export has a new switch under "Save most apps data": "VUSL games", with the number of games VUSL downloaded. Untick it and the backup leaves those games out, so it gets much smaller (they are usually the biggest part of a backup). VUSL downloads a game again the first time you open it, so you need a connection then. Games you uploaded to VUSL yourself are always saved, because they can't be downloaded again. Your choice is remembered for the next export.
 - New: Import lets you choose too. In the list of saved data, a VUSL database has its own tick, "Include the downloaded VUSL games". Untick it to bring back everything else (like your uploaded games) without the downloaded ones. This also works with older backups.

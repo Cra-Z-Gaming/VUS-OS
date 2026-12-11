@@ -372,7 +372,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.10.2026 9:09 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.11.2026 7:37 AM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -1548,7 +1548,7 @@ async function loadSys2() {
     try { const l = (await SYS_LISTS[h]()).filter(x => !x.path.split("/").some(s => s[0] === ".")); if (l.length) return sysTree = l; } catch { /* try the other list */ }
   }
   { // offline or rate-limited: show the files we know about
-    sysTree = ["index.html", "upd.txt", "apps/notes.js", "apps/gallery.js", "apps/calculator.js", "apps/clock.js", "apps/Terminal/terminal.js", "sounds/mouseclick.wav", "sounds/keyclick.wav", "languages/list.json", "languages/python.js", "languages/javascript.js", "languages/git.js"].map(p => ({ path: p, size: 0 }));
+    sysTree = ["index.html", "upd.txt", "apps/notes.js", "apps/gallery.js", "apps/calculator.js", "apps/clock.js", "apps/Terminal/terminal.js", "assets/sounds/mouseclick.wav", "assets/sounds/keyclick.wav", "languages/list.json", "languages/python.js", "languages/javascript.js", "languages/git.js"].map(p => ({ path: p, size: 0 }));
   }
   return sysTree;
 }
@@ -3169,8 +3169,8 @@ const WHATSNEW = { builtin: 1, single: 1, name: "What's new", icon: "svg:info", 
 }};
 const CURSOR_DEFAULTS = { cursorMode: "default", cursorColor: "#ffffff", cursorSize: 24, cursorImg: "", cursorHot: "tl", cirR: 12, cirFill: "#ffffff", cirNoFill: false, cirAlpha: 100, cirW: 2, cirStroke: "#000000", cirNoStroke: false, chUp: true, chDown: true, chLeft: true, chRight: true, chW: 2, chLen: 14, chGap: 0, chColor: "#ffffff", chOutline: true }; // Settings > Cursor. "default" = the normal cursor, so new users see no change
 const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, dnd: false, showIcons: true, askMulti: true, sndMouse: true, sndKey: true, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
-// ----- Click and key sounds: one mouse click sound and one key sound. The two files (sounds/mouseclick.wav and sounds/keyclick.wav in the repo, listed in C:\System) are fetched once and kept in the OS, so they work offline; until then a built-in beep plays. The pitch changes a little on every play so it doesn't sound repetitive. Settings > Cursor: on / off, volume and your own sound for each -----
-const SND_FILES = { mouse: "sounds/mouseclick.wav", key: "sounds/keyclick.wav" }, SND_MAXSEC = 3, SND_MAXBYTES = 1.5e6;
+// ----- Click and key sounds: one mouse click sound and one key sound. The two files (assets/sounds/mouseclick.wav and assets/sounds/keyclick.wav in the repo, listed in C:\System; to change a sound, replace the file under the same name and change OS_VERSION, because the OS only downloads them again after an update) are fetched once and kept in the OS, so they work offline; until then a built-in beep plays. The pitch changes a little on every play so it doesn't sound repetitive. Settings > Cursor: on / off, volume and your own sound for each -----
+const SND_FILES = { mouse: "assets/sounds/mouseclick.wav", key: "assets/sounds/keyclick.wav" }, SND_MAXSEC = 3, SND_MAXBYTES = 1.5e6;
 const sndK = k => k === "mouse" ? { on: "sndMouse", vol: "sndMouseVol", cus: "sndMouseCus" } : { on: "sndKey", vol: "sndKeyVol", cus: "sndKeyCus" };
 const sndDecode = async b => new OfflineAudioContext(1, 1, 44100).decodeAudioData(await b.arrayBuffer()); // an offline context decodes without waiting for a click, so the browser shows no warning
 function sndSynth(kind) { // the built-in beep, used until the real file has been fetched (or when it can't be)
