@@ -1,3 +1,8 @@
+12.12.2026 10:19 AM
+- New: a padlock next to Downloaded apps, Languages, Desktop positions, Start menu and Settings in Export. Click it to lock that part: it is then saved encrypted, and restoring it needs the passphrase you chose. Locking something turns on "Passwords and logins" for you, and your padlocks are remembered for the next export. Parts you don't lock stay as they were.
+- Import: when a backup has locked parts, the list says so. If you press "Restore them" and type the passphrase, the locked parts come back with everything else. If you press "Skip them", only the locked parts are left out, and a note tells you which.
+- Fix: sign-ins that other pages keep in the browser, like your MZK login (the database firebaseLocalStorageDb), used to travel in the backup without any passphrase, so anyone with the file could use them. They now only travel under "Passwords and logins", encrypted. Without it they are left out, like a saved password. Backups made before this still import as they did.
+
 12.11.2026 7:41 PM
 - New: a backup can now keep your apps themselves, not just the list of which apps you have. Export has a new switch under "Downloaded apps": "Also copy each app's code". Switched on (it is by default), the backup holds the version of each app you have right now. An app you never opened is downloaded for the backup if you are online.
 - Why it helps: if the app list on GitHub changes later (an app gets a new version at a new link, or is taken out), your backup still holds the version you had. Import it and the app comes back, even with no internet at all, and it opens from the saved copy.

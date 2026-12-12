@@ -123,3 +123,11 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 7. Import again in a clean browser and choose "Skip the app copies": the apps are listed but no code is restored.
 8. When an app in apps.json has changed (new code or a new link) after your backup, import the backup: a message "Newer app versions" names that app, and clicking it opens Updates, where it says "Update available".
 9. Take an app out of apps.json (in a test copy of the app list), then import a backup that has it: the app stays on the desktop and opens.
+
+## 17. New on 12.12.2026 10:19 AM (padlocks in Export, sign-ins under the passphrase). Push index.html and upd.txt first
+1. Open Export. A small padlock sits next to Downloaded apps, Desktop positions, Start menu and Settings (and Languages when you have some). Click the one next to Settings: it lights up and says "locked", "Passwords and logins" turns on and the passphrase boxes appear. Click it again: it goes back. Turn "Passwords and logins" off: every padlock turns off.
+2. Lock Settings and Desktop positions, type a passphrase (8+ characters) twice, Export. The "Backup saved" message says what was locked. Open Export again: the same padlocks are still on.
+3. In a clean browser, Import that backup with Merge. The list says "locked parts, restored only with the passphrase". Press "Restore them", type a wrong passphrase (it is refused), then the right one: your settings and icon positions come back.
+4. Import it again in a clean browser and press "Skip them": the apps and everything not locked come back, settings and positions do not, and the notice says the locked parts were not restored.
+5. Sign in to MZK, then Export with "Passwords and logins" OFF. Import that in a clean browser: MZK is NOT signed in (the sign-in database is left out). Export again with "Passwords and logins" ON and a passphrase, import with "Restore them" and the passphrase: MZK is signed in.
+6. In the Import list of saved databases, firebaseLocalStorageDb only shows up when the passphrase was given.
