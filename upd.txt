@@ -1,3 +1,10 @@
+12.11.2026 7:41 PM
+- New: a backup can now keep your apps themselves, not just the list of which apps you have. Export has a new switch under "Downloaded apps": "Also copy each app's code". Switched on (it is by default), the backup holds the version of each app you have right now. An app you never opened is downloaded for the backup if you are online.
+- Why it helps: if the app list on GitHub changes later (an app gets a new version at a new link, or is taken out), your backup still holds the version you had. Import it and the app comes back, even with no internet at all, and it opens from the saved copy.
+- Newer versions are still found. After an import, the OS checks the apps it just restored and tells you which ones have a newer version, with a click to open Updates. With Auto update on, they also update by themselves later.
+- If an app moved to a new link, the restored app is joined to the new link, so it keeps its place on the desktop, in the Start menu and in the taskbar, and the updater sees that its saved code is older. If an app is no longer in the app list at all, it stays on your desktop from then on, using the copy from the backup.
+- Safe by design: Import asks once before restoring app code ("Restore the apps", "Skip the app copies" or "Cancel"), because an app runs with full access to the OS. Only restore backups you made yourself. An app copy never replaces a copy already saved in this browser. Only apps that come from GitHub links are copied (the built-in programs download from VUS-OS as usual).
+
 12.11.2026 7:37 AM
 - New: real click and key sounds. The two sound files were missing from the OS's files, so until now every click and key press played the built-in beep. Now the mouse click is a real recorded mouse click and the key press sounds like a keyboard key. Both are free recordings from Kenney.nl (CC0, free for any use). They live in the new assets folder (assets/sounds), download once and are kept, so they also work offline. Turn them on or off, change the volume or test them in Settings > Cursor > Sounds.
 

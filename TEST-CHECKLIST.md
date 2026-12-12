@@ -112,3 +112,14 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 - [ ] Reload the OS once it is pushed. Click on the Desktop: you hear a real mouse click instead of a beep. Type in Notes: each key press makes a keyboard-like sound (holding a key down plays it once).
 - [ ] Settings > Cursor > Sounds: both Test buttons play the new sounds; the volume sliders and on/off switches work.
 - [ ] Turn the Wi-Fi off and reload: the sounds still play (the OS keeps its own copy).
+
+## 16. New on 12.11.2026 7:41 PM (apps saved inside a backup). Push index.html and upd.txt first
+1. Install two apps from the app list. Open one of them, leave the other never opened. Open Export. Under "Downloaded apps" there is a switch "Also copy each app's code (2)", ticked.
+2. Export. When it is done, the message says nothing about missing apps. (Turn your internet off and export again: apps you never opened are listed as "not copied".)
+3. Untick "Downloaded apps": the code switch goes grey. Untick the code switch, close and open Export again: it stays unticked.
+4. In a clean browser (or after removing the apps and clearing their saved code), Import the backup with Merge. A question appears: "This backup holds saved copies of ...". Choose "Restore the apps". The apps are on the desktop.
+5. Turn your internet off, reload the page and open each restored app. They open from the saved copies.
+6. Import the same backup again: no question appears, and a note says the apps already have a saved copy here. Nothing is replaced.
+7. Import again in a clean browser and choose "Skip the app copies": the apps are listed but no code is restored.
+8. When an app in apps.json has changed (new code or a new link) after your backup, import the backup: a message "Newer app versions" names that app, and clicking it opens Updates, where it says "Update available".
+9. Take an app out of apps.json (in a test copy of the app list), then import a backup that has it: the app stays on the desktop and opens.

@@ -372,7 +372,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.11.2026 7:37 AM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.11.2026 7:41 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -504,7 +504,7 @@ function loadCatalog() { // GitHub and jsDelivr, 9 s at most (see dlGet); falls 
   addCatalog = add;
   blog("Fetching apps.json"); const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000); // each host gets a few seconds (see dlGet)
   return dlGet(APPS_JSON, { as: "json", first: OS_FIRST, ms: 3500, bodyMs: 8000, signal: ctl.signal, check: d => !!d && typeof d === "object" }).then(d => { save("catalog", d); add(d); blog("apps.json: done"); catOk = true; return true; })
-    .catch(() => { const d = LS("catalog", null); if (d) add(d); blog("apps.json: offline, using saved copy"); return false; }).finally(() => { clearTimeout(t); catDone = true; });
+    .catch(() => { const d = LS("catalog", null); if (d) add(d); blog("apps.json: offline, using saved copy"); return false; }).finally(() => { clearTimeout(t); catDone = true; try { remapApps(); addExtras(); } catch (e) { console.error(e); } });
 }
 
 // ===================== INSTALLED =====================
@@ -829,9 +829,39 @@ async function fetchCode(app) {
 }
 const DL_STALE_MS = 24 * 3600000;
 const staleCdn = (app, m = metaAll()[app.name]) => !window.__VM && !!m && m.url === app.url && m.src !== "cdn" && DL.src.get(app.name) === "cdn" && Date.now() - m.date < DL_STALE_MS; // true = jsDelivr may be handing out something OLDER than the copy saved from GitHub less than a day ago
+// ----- App copies. The OS saves each app's code the first time the app opens (the "code" store above). It also keeps the plain facts about every installed repo app (what apps.json says: name, link, icon ...) under "appEntries". That has two uses: an installed app that apps.json no longer lists stays on the desktop and runs from its saved copy, and a backup can carry the app's code and entry, so after an Import the app opens with no connection (see "App copies in a backup"). Only repo apps (a link on GitHub or jsDelivr) are kept; the OS's own native apps (Notes, Terminal ...) download from this repo, so they are left out.
+const APP_FIELDS = { name: "string", url: "string", alt: "string", category: "string", icon: "string", color: "string", desc: "string", cdn: "boolean", single: "boolean", w: "number", h: "number" };
+function appEntry(a) { // the plain facts about an app, nothing else (checked: a backup's entries go through here too)
+  const o = {}; if (!a || typeof a !== "object") return o;
+  for (const f in APP_FIELDS) { const v = a[f]; if (typeof v === APP_FIELDS[f] && (typeof v !== "string" || v.length <= 600) && (typeof v !== "number" || isFinite(v))) o[f] = v; }
+  return o;
+}
+const appKept = a => !!a && !a.builtin && !!a.url && !isNative(a) && isRepo(a.url);
+function appKeepEntry(a) { if (!appKept(a)) return; const e = LS("appEntries", {}), s = appEntry(a); if (JSON.stringify(e[key(a)]) !== JSON.stringify(s)) { e[key(a)] = s; save("appEntries", e); } }
+const appName = k => { const i = String(k).indexOf("|http"); return i > 0 ? k.slice(0, i) : ""; }; // an app key is "name|link"
+function addExtras() { // runs once the catalog is known: remembers the installed apps' entries, and brings back an installed app that apps.json no longer lists
+  installed().forEach(k => { const a = catalog.find(x => key(x) === k); if (a) appKeepEntry(a); });
+  const ae = LS("appEntries", {});
+  for (const k of installed()) { const e = ae[k]; if (e && e.name && e.url && !catalog.some(c => key(c) === k || c.name === e.name)) catalog.push({ ...e, category: e.category || "apps", cdn: e.cdn !== false, kept: true }); }
+}
+function remapApps() { // an app that apps.json lists under a new link (the same name, another link) keeps its install, Start tile, taskbar pin, recent entry and icon spot
+  const have = new Set(catalog.map(key)), m = {};
+  for (const l of ["installed", "startPins", "pinned", "recentApps"]) { const L = LS(l, null); if (!Array.isArray(L)) continue; for (const k of L) { if (typeof k !== "string" || have.has(k) || k in m) continue; const n = appName(k), cur = n && catalog.find(c => c.name === n && !c.kept); if (cur) m[k] = key(cur); } }
+  const pos = LS("pos", {}); for (const k in pos) if (k.startsWith("app:") && !have.has(k.slice(4)) && !(k.slice(4) in m)) { const n = appName(k.slice(4)), cur = n && catalog.find(c => c.name === n && !c.kept); if (cur) m[k.slice(4)] = key(cur); }
+  if (!Object.keys(m).length) return 0;
+  for (const l of ["installed", "startPins", "pinned", "recentApps"]) { const L = LS(l, null); if (Array.isArray(L) && L.some(x => m[x])) save(l, [...new Set(L.map(x => m[x] || x))]); }
+  let moved = false; for (const k in m) if (pos["app:" + k]) { if (!pos["app:" + m[k]]) pos["app:" + m[k]] = pos["app:" + k]; delete pos["app:" + k]; moved = true; } if (moved) save("pos", pos);
+  return Object.keys(m).length;
+}
+function appCopyList() { // the installed apps whose code goes into a backup: [{ k, a }]
+  const ae = LS("appEntries", {}), out = [];
+  for (const k of installed()) { const a = catalog.find(x => key(x) === k) || ae[k]; if (appKept(a)) out.push({ k, a }); }
+  return out;
+}
 async function saveCode(app, text) {
   if (!(await dbSet(app.name, text))) return;
   const m = metaAll(); m[app.name] = { url: app.url, date: Date.now(), size: text.length, src: DL.src.get(app.name) || "" }; save("meta", m);
+  appKeepEntry(app);
 }
 async function getCode(app) {
   const m = metaAll()[app.name];
@@ -4054,6 +4084,35 @@ async function gameDbScan(dbs) { // the apps in GAME_DBS that have downloaded ga
   }
   return out;
 }
+function appCopyRead(m, ents) { // the app copies a backup holds, checked: a repo app that is not native, its code file, a sane size. Nothing else from the manifest is used
+  const out = [], seen = new Set();
+  for (const c of Array.isArray(m.appCopies) ? m.appCopies.slice(0, 500) : []) {
+    if (!c || typeof c !== "object" || !Number.isInteger(c.i)) continue;
+    const e = appEntry(c.entry); if (!e.name || !e.url || e.name.length > 100 || !isRepo(e.url) || isNative(e) || (e.alt && !isRepo(e.alt)) || seen.has(e.name)) continue;
+    const z = ents.find(x => x.name === "appcode/" + c.i); if (!z || z.size > 30e6) continue;
+    seen.add(e.name); out.push({ e, z, date: Number.isFinite(c.date) ? c.date : 0, src: c.src === "cdn" || c.src === "raw" ? c.src : "" });
+  }
+  return out;
+}
+async function appCopyRestore(ac, ents, P, tk, notes, back) { // puts each saved copy in the code store. An app that apps.json lists under another link is saved under THAT link (the copy is then older than the app, so the update check offers the newer one); an app it no longer lists is kept from its entry. A copy never replaces code that is already saved here
+  let bad = 0; const ae = LS("appEntries", {});
+  for (const c of ac) {
+    { const g = P.gate(); if (g) await g; } if (P.ended) break;
+    P.status("Restoring " + c.e.name + "...");
+    try {
+      const cur = catalog.find(x => x.name === c.e.name && !x.kept), target = cur || c.e, text = new TextDecoder().decode(await c.z.data());
+      if (typeof await dbGet(target.name) === "string" || !text || !(await dbSet(target.name, text))) { if (!text) bad++; P.set(tk, tk.done + 1); continue; }
+      const mt = metaAll(); mt[target.name] = { url: target.url, date: c.date || Date.now(), size: text.length, src: c.src }; save("meta", mt);
+      if (!cur) ae[key(c.e)] = appEntry(c.e); else appKeepEntry(cur);
+      back.push(cur || c.e);
+    } catch { bad++; }
+    P.set(tk, tk.done + 1);
+  }
+  save("appEntries", ae); P.status("");
+  const absent = back.filter(a => !catalog.some(x => x.name === a.name)); // apps that apps.json no longer lists: they come back from their entry
+  if (absent.length) { addExtras(); back.splice(0, back.length, ...back.map(a => catalog.find(x => x.name === a.name) || a)); notes.push(absent.length + " app" + (absent.length === 1 ? " is" : "s are") + " no longer in the app list (" + absent.map(a => a.name).join(", ") + "), so " + (absent.length === 1 ? "it was" : "they were") + " kept from the backup."); }
+  if (bad) notes.push(bad + " app copy" + (bad === 1 ? " was" : "ies were") + " empty or could not be saved.");
+}
 async function exportPicker() { // resolves with the ticked options (apps, files, pos, startmenu, settings groups, site + groups[] + dbs[], passwords + pass) or null
   const sc = GUEST ? { groups: {}, secret: {}, dbs: [], appKeys: [] } : await scanSiteData(), nSec = Object.values(sc.secret).reduce((t, l) => t + l.length, 0);
   const cs = await cacheScan(); // downloaded songs and the like (see CACHE_SAVE)
@@ -4067,13 +4126,16 @@ async function exportPicker() { // resolves with the ticked options (apps, files
     const langBox = lbWhat ? cb("langs", "Languages and Git settings") + '<p style="font-size:12px;opacity:.7;margin:0 0 6px 26px">Saves ' + lbWhat + ". The Git token is never saved here (it only goes in under Passwords and logins, encrypted). Import downloads the languages again from the VUS-OS repo, so the backup holds no code.</p>" : "";
     const mbT = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB", pnote = 'font-size:12px;opacity:.7;margin:0 0 6px 26px';
     const cacheBox = cs.map((c, i) => cb("cache" + i, esc(c.label) + " (" + c.urls.length + ")") + `<p style="${pnote}">Saves the list of ${c.urls.length} ${esc(c.what)} you downloaded${c.bytes ? " (about " + mbT(c.bytes) + " on this device)" : ""}. Import downloads them again from GitHub, so you need a connection then.</p>` + cb("cachefiles" + i, "Also copy the " + esc(c.what) + " into the backup", 1, 1) + `<p style="${pnote}">They then come back without a connection, but the backup gets ${c.bytes ? "about " + mbT(c.bytes) : "much"} bigger.${c.bytes > 3.5e9 ? " That is too big: a backup can't be over 4 GB." : ""}</p>`).join("");
+    const al = appCopyList(), alBytes = al.reduce((t, x) => t + ((metaAll()[x.a.name] || {}).size || 0), 0), aOn = LS("xpAppCopies", true) !== false; // the apps' code (see "App copies")
+    const appBox = al.length ? cb("appcopies", "Also copy each app's code (" + al.length + ")", 1, !aOn) + `<p style="${pnote}">Saves the code of your installed apps${alBytes ? " (about " + (alBytes >= 1e6 ? (alBytes / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(alBytes / 1e3)) + " KB") : ""}) as they are today. After an Import the apps open without internet, even if the app has changed or left the app list since. When a newer version exists, the OS tells you and you can update. An app you never opened is downloaded now if you are online. Your choice is remembered.</p>` : "";
     const gameBox = gs.map((g, i) => cb("games" + i, esc(g.label) + " (" + g.games + ")", 1, gOn && gOn[g.app] === false) + `<p style="${pnote}">The games ${esc(g.app)} downloaded. Untick to leave them out and make the backup much smaller: ${esc(g.app)} downloads a game again the first time you open it, so you need a connection then. Games you uploaded to ${esc(g.app)} yourself are always saved. Your choice is remembered.</p>`).join("");
     const pwBox = GUEST ? "" : `<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(128,128,128,.4)">${cb("passwords", "Passwords and logins", 0, 1)}<p style="font-size:12px;opacity:.75;margin:0 0 6px 26px">Off by default. Includes your VUS-OS lock passwords${gitTokGet() ? (nSec ? ", your GitHub token" : " and your GitHub token") : ""}${nSec ? ` and ${nSec} saved login/token item${nSec === 1 ? "" : "s"} from other pages` : ""}. They are encrypted in the file, and you need the passphrase below to restore them.</p><div class="xpw" style="display:none;margin-left:26px"><input class="xp1" type="password" autocomplete="new-password" placeholder="Passphrase (8+ characters)" style="${inp};margin-bottom:6px"><input class="xp2" type="password" autocomplete="new-password" placeholder="Repeat passphrase" style="${inp}"><div class="xmsg" style="color:#f87171;font-size:12px;min-height:16px;margin-top:4px"></div></div></div>`;
-    o.innerHTML = `<div class="dlgb" style="display:flex;flex-direction:column;max-height:90vh"><div style="padding:14px 16px 0"><p style="margin-bottom:8px"><b>Export</b><br>Choose what to save.${GUEST ? "" : " Passwords stay out unless you turn them on at the bottom."}</p></div><div style="overflow:auto;padding:0 16px;flex:1;min-height:0">${cb("apps", "Downloaded apps")}${langBox}${cb("files", "Files and custom apps (text, HTML, music, video, anything you uploaded)")}${cb("pos", "Desktop positions (where icons sit)")}${cb("startmenu", "Start menu tiles and taskbar pins")}${cb("settings", "Settings")}${cb("appearance", "Appearance (theme, accent, background, icon size, app icons, name)", 1)}${cb("cursor", "Cursor (shape, size, colors, your own image)", 1)}${cb("clock", "Clock (24-hour time)", 1)}${cb("windows", "Windows (snap, remembered positions, keyboard shortcut switches)", 1)}${cb("system", "Updates, storage and Recycle Bin", 1)}${siteBox}${gameBox}${cacheBox}${pwBox}</div><div class="dlgf" style="margin:0;padding:12px 16px"><button data-ok="1">Export</button><button>Cancel</button></div></div>`;
+    o.innerHTML = `<div class="dlgb" style="display:flex;flex-direction:column;max-height:90vh"><div style="padding:14px 16px 0"><p style="margin-bottom:8px"><b>Export</b><br>Choose what to save.${GUEST ? "" : " Passwords stay out unless you turn them on at the bottom."}</p></div><div style="overflow:auto;padding:0 16px;flex:1;min-height:0">${cb("apps", "Downloaded apps")}${appBox}${langBox}${cb("files", "Files and custom apps (text, HTML, music, video, anything you uploaded)")}${cb("pos", "Desktop positions (where icons sit)")}${cb("startmenu", "Start menu tiles and taskbar pins")}${cb("settings", "Settings")}${cb("appearance", "Appearance (theme, accent, background, icon size, app icons, name)", 1)}${cb("cursor", "Cursor (shape, size, colors, your own image)", 1)}${cb("clock", "Clock (24-hour time)", 1)}${cb("windows", "Windows (snap, remembered positions, keyboard shortcut switches)", 1)}${cb("system", "Updates, storage and Recycle Bin", 1)}${siteBox}${gameBox}${cacheBox}${pwBox}</div><div class="dlgf" style="margin:0;padding:12px 16px"><button data-ok="1">Export</button><button>Cancel</button></div></div>`;
     o.onchange = e => {
       const t = e.target, n = t.dataset.c;
       if (n === "settings") o.querySelectorAll("[data-c=appearance],[data-c=cursor],[data-c=clock],[data-c=windows],[data-c=system]").forEach(c => c.checked = t.checked);
       else if (n === "passwords") o.querySelector(".xpw").style.display = t.checked ? "block" : "none";
+      else if (n === "apps") { const sub = o.querySelector('[data-c="appcopies"]'); if (sub) sub.disabled = !t.checked; } // the code switch only works with "Downloaded apps"
       else if (n === "site") o.querySelectorAll('[data-c^="games"]').forEach(c => { c.disabled = !t.checked; }); // the games switches only work with "Save most apps data"
       else if (/^cache\d+$/.test(n)) { const sub = o.querySelector('[data-c="cachefiles' + n.slice(5) + '"]'); if (sub) { sub.disabled = !t.checked; if (!t.checked) sub.checked = false; } } // the files switch only works with the list switch
     };
@@ -4091,6 +4153,7 @@ async function exportPicker() { // resolves with the ticked options (apps, files
       r.dbs = r.site ? sc.dbs : [];
       r.appKeys = r.site ? sc.appKeys : [];
       r.cache = cs.map((c, i) => r["cache" + i] ? { ...c, files: !!r["cachefiles" + i] } : null).filter(Boolean); // downloaded songs: which caches, and with or without the files
+      r.appcopies = !!(r.apps && r.appcopies); if (al.length) { try { save("xpAppCopies", !!o.querySelector('[data-c="appcopies"]').checked); } catch { /* remembering is optional */ } }
       r.gameScan = gs; r.gamesOff = r.site ? gs.filter((g, i) => !r["games" + i]) : []; // apps whose downloaded games stay out of this backup
       if (r.site && gs.length) { try { const k = LS("xpGames", {}), kk = k && typeof k === "object" && !Array.isArray(k) ? k : {}; gs.forEach((g, i) => { kk[g.app] = !!r["games" + i]; }); save("xpGames", kk); } catch { /* remembering is optional */ } }
       r.siteScan = sc; o.remove(); res(r);
@@ -4174,6 +4237,20 @@ async function doExport() {
   const P = XP = makeExportPanel();
   const m = { app: "vus-os", v: 2, date: Date.now() }, entries = [], st = getSettings(), keep = {}, unread = [];
   if (c.apps) { m.apps = installed(); m.recentApps = LS("recentApps", []); }
+  const appMiss = []; // apps whose code could not be copied
+  if (c.apps && c.appcopies) { // each installed repo app's code and entry (see "App copies"). An app that was never opened is downloaded first when there is a connection
+    const al = appCopyList(), cp = [], tkA = al.length ? P.add("App copies (" + al.length + ")", al.length, 1) : null;
+    for (const { a } of al) {
+      P.check(); P.status("Copying " + a.name + "...");
+      let code = null, mt = metaAll()[a.name];
+      if (mt && mt.url === a.url) code = await dbGet(a.name);
+      if (typeof code !== "string" && navigator.onLine) { try { if (await updateApp(a)) { code = await dbGet(a.name); mt = metaAll()[a.name]; } } catch { /* listed below */ } }
+      if (typeof code === "string" && code.length && code.length <= 30e6 && mt && mt.url === a.url) { cp.push({ entry: appEntry(a), i: cp.length, date: mt.date || 0, size: code.length, src: mt.src || "" }); entries.push({ name: "appcode/" + (cp.length - 1), data: new TextEncoder().encode(code) }); }
+      else appMiss.push(a.name);
+      P.set(tkA, tkA.done + 1);
+    }
+    P.status(""); if (cp.length) m.appCopies = cp;
+  }
   if (c.langs) { const lb = langBackup(); if (lb.ids.length) m.langs = lb.ids; if (Object.keys(lb.cfg).length) m.langcfg = lb.cfg; } // installed languages by name only (Import downloads them again) and the git name and email, never the token
   if (c.files) {
     m.files = fmeta(); m.folders = folders(); m.favs = favs(); m.recent = recentIds();
@@ -4238,7 +4315,7 @@ async function doExport() {
   const zip = await makeZip(entries, { check: P.check, onBytes: bump, onEntry: bump });
   const dn = new Date(), pad = n => String(n).padStart(2, "0"), fname = "vus-os-backup " + (dn.getMonth() + 1) + "." + dn.getDate() + "." + dn.getFullYear() + " " + pad(dn.getHours()) + "-" + pad(dn.getMinutes()) + ".zip"; // month.day.year 24-hour time (a colon can't be used in file names)
   P.check(); dlBlob(fname, zip);
-  notify("Backup saved", fname + " was downloaded." + (unread.length ? " Could not read: " + unread.join(", ") + "." : "") + (c.site && c.gamesOff && c.gamesOff.length ? " Left out: " + c.gamesOff.map(g => g.games + " " + g.label).join(", ") + "." : ""));
+  notify("Backup saved", fname + " was downloaded." + (appMiss.length ? " App code not copied (never opened and no connection): " + appMiss.join(", ") + "." : "") + (unread.length ? " Could not read: " + unread.join(", ") + "." : "") + (c.site && c.gamesOff && c.gamesOff.length ? " Left out: " + c.gamesOff.map(g => g.games + " " + g.label).join(", ") + "." : ""));
   await P.finish("Backup ready. Your browser is now saving the file, which can take a minute for a big backup.", 20000); // the panel stays so there is feedback while the browser writes the download
 }
 function pickBackup() { const i = document.createElement("input"); i.type = "file"; i.accept = ".zip,application/zip"; i.onchange = () => i.files[0] && doImport(i.files[0]); i.click(); }
@@ -4342,8 +4419,8 @@ async function doImport(file) {
   let ents, m;
   try { ents = await readZip(file); m = JSON.parse(new TextDecoder().decode(await ents.find(e => e.name === "manifest.json").data())); if (m.app !== "vus-os") throw 0; }
   catch { return winDialog("That file is not a VUS-OS backup.", [["OK", true]]); }
-  const lg = langBackupRead(m), ck = GUEST ? [] : cacheBackupRead(m), ckN = ck.reduce((s, L) => s + L.items.length, 0); // downloaded songs the backup holds (checked)
-  const parts = [m.apps && `${m.apps.length} apps`, lg.ids.length && `${lg.ids.length} language${lg.ids.length === 1 ? "" : "s"} (${lg.ids.join(", ")})`, Object.keys(lg.cfg).length && "Git name and email", ...ck.map(L => `${L.items.length} downloaded ${L.c.what} (${L.c.app}${L.files.size ? ", with the files" : ""})`), m.files && (m.bgOnly ? "background picture" : `${m.files.length} files`), m.folders && `${m.folders.length} folders`, m.pos && "desktop positions", m.favs && m.favs.length && `${m.favs.length} favorites`, m.winGeo && "window positions", m.startPins && "Start menu tiles", m.pinned && m.pinned.length && "taskbar pins", m.site && `${m.site.keys + (m.site.app || 0)} saved items from other pages and apps${m.site.dbs ? " and " + m.site.dbs + " database" + (m.site.dbs === 1 ? "" : "s") : ""}`, m.secure && (m.secure.git ? "saved passwords and GitHub token (encrypted)" : "saved passwords (encrypted)"), m.settings && "settings"].filter(Boolean);
+  const acAll = GUEST ? [] : appCopyRead(m, ents), lg = langBackupRead(m), ck = GUEST ? [] : cacheBackupRead(m), ckN = ck.reduce((s, L) => s + L.items.length, 0); // downloaded songs the backup holds (checked)
+  const parts = [m.apps && `${m.apps.length} apps${acAll.length ? " (" + acAll.length + " with saved code)" : ""}`, lg.ids.length && `${lg.ids.length} language${lg.ids.length === 1 ? "" : "s"} (${lg.ids.join(", ")})`, Object.keys(lg.cfg).length && "Git name and email", ...ck.map(L => `${L.items.length} downloaded ${L.c.what} (${L.c.app}${L.files.size ? ", with the files" : ""})`), m.files && (m.bgOnly ? "background picture" : `${m.files.length} files`), m.folders && `${m.folders.length} folders`, m.pos && "desktop positions", m.favs && m.favs.length && `${m.favs.length} favorites`, m.winGeo && "window positions", m.startPins && "Start menu tiles", m.pinned && m.pinned.length && "taskbar pins", m.site && `${m.site.keys + (m.site.app || 0)} saved items from other pages and apps${m.site.dbs ? " and " + m.site.dbs + " database" + (m.site.dbs === 1 ? "" : "s") : ""}`, m.secure && (m.secure.git ? "saved passwords and GitHub token (encrypted)" : "saved passwords (encrypted)"), m.settings && "settings"].filter(Boolean);
   if (!parts.length) return winDialog("That backup is empty.", [["OK", true]]);
   const mode = await winDialog(`This backup has: ${parts.join(", ")}.\n\nMerge adds what is missing and skips duplicates (backup settings overwrite the same settings here).\nReplace overwrites those same parts with the backup.`, [["Merge", "m"], ["Replace", "r"], ["Cancel", false]]);
   if (!mode) return;
@@ -4362,7 +4439,17 @@ async function doImport(file) {
       if (!ok) secure = null;
     }
   }
-  const notes = []; let dbE = m.site && !GUEST ? ents.filter(z => /^sitedb\/\d+\.ndjson$/.test(z.name)) : [], dbOpt = {};
+  const notes = []; let ac = [];
+  if (acAll.length) { // saved app code: ask first, because code from a file runs with full access to this OS
+    const fresh = []; for (const c of acAll) if (typeof await dbGet(c.e.name) !== "string") fresh.push(c);
+    if (acAll.length > fresh.length) notes.push((acAll.length - fresh.length) + " app" + (acAll.length - fresh.length === 1 ? " already has" : "s already have") + " a saved copy here, so the backup's copy was kept out.");
+    if (fresh.length) {
+      const a = await winDialog(`This backup holds saved copies of ${fresh.length} app${fresh.length === 1 ? "" : "s"}: ${fresh.slice(0, 8).map(c => c.e.name).join(", ")}${fresh.length > 8 ? " and " + (fresh.length - 8) + " more" : ""}.\n\nRestoring them lets those apps open without internet. An app runs with full access to this OS, like any app you install, so only restore copies from a backup you made yourself.`, [["Restore the apps", "y"], ["Skip the app copies", "n"], ["Cancel", false]]);
+      if (!a) return;
+      if (a === "y") ac = fresh; else notes.push("App copies were skipped: those apps download again when you open them online.");
+    }
+  } else if (m.appCopies && GUEST) notes.push("Saved app code was skipped in Guest mode.");
+  let dbE = m.site && !GUEST ? ents.filter(z => /^sitedb\/\d+\.ndjson$/.test(z.name)) : [], dbOpt = {};
   if (dbE.length) { // pick the saved databases first, so a giant one can be left out before anything starts
     const pk = await pickImportDbs(dbE, m, isRep); if (!pk) return;
     dbE = pk.ents; dbOpt = { names: pk.names, gentle: pk.gentle, id: pk.id, gamesOff: pk.gamesOff };
@@ -4372,6 +4459,7 @@ async function doImport(file) {
   const P = XP = makeExportPanel("Importing backup", false, true);
   const tkI = m.files || m.folders ? P.add("Files and folders" + (m.files && m.files.length ? " (" + m.files.length + ")" : ""), (m.files || []).length || 1, 3, "f") : null;
   const tkS = P.add("Apps, settings and layout", 1, 1);
+  const tkA = ac.length ? P.add("App copies (" + ac.length + ")", ac.length, 1) : null, appsBack = [];
   const tkL = lg.ids.length ? P.add("Languages (" + lg.ids.length + ")", lg.ids.length, 2) : null;
   const tkK = ckN ? P.add("Downloaded " + ck[0].c.what + " (" + ckN + ")", ckN, Math.max(2, ckN * 2), "f") : null;
   const dbBytes = dbE.reduce((s, z) => s + (z.size || 1), 0), tkD = dbE.length ? P.addGroup("Saved data from other pages", dbBytes, Math.max(3, dbBytes / 1e6), t => t.nDone + " / " + dbE.length + " databases") : null;
@@ -4404,6 +4492,7 @@ async function doImport(file) {
     if (m.recent) save("recent", isRep ? m.recent : [...recentIds(), ...m.recent.filter(x => !recentIds().includes(x))].slice(0, 20));
   }
   if (m.apps) save("installed", isRep ? m.apps : [...new Set([...installed(), ...m.apps])]);
+  if (ac.length) { await appCopyRestore(ac, ents, P, tkA, notes, appsBack); P.set(tkA, ac.length); }
   if (m.recentApps) save("recentApps", isRep ? m.recentApps : [...new Set([...LS("recentApps", []), ...m.recentApps])].slice(0, 6));
   if (m.winGeo) save("winGeo", isRep ? m.winGeo : { ...m.winGeo, ...LS("winGeo", {}) });
   if (m.pos) save("pos", isRep ? m.pos : { ...m.pos, ...LS("pos", {}) });
@@ -4433,11 +4522,13 @@ async function doImport(file) {
   } else if (m.secure && !GUEST) notes.push("Passwords were not restored.");
   else if (m.secure) notes.push("Passwords were skipped in Guest mode.");
   if (ck.length) await cacheRestore(ck, ents, P, tkK, notes); else if (m.cache && GUEST) notes.push("Downloaded songs were skipped in Guest mode.");
+  try { remapApps(); addExtras(); } catch (e) { console.error(e); } // apps that changed link in apps.json, and apps it no longer lists
   renderIcons(); renderPins(); if ($("#start").classList.contains("open")) drawStart(); applyTheme(); tick();
   if (P.ended) notes.push("You ended the import early, so files, languages, songs and saved data that were not reached were not restored. Settings and layout were applied.");
   await P.finish(P.ended ? "import ended early" : "import finished", P.ended || notes.length ? 10000 : 1500);
   } finally { closeXP(); }
   notify(P.ended ? "Import ended early" : "Import finished", parts.join(", ") + (notes.length ? ". " + notes.join(" ") : ""));
+  if (appsBack.length && navigator.onLine) checkApps(appsBack.map(a => ({ app: a, m: metaAll()[a.name] }))).then(r => { if (r.changed.length) notify("Newer app versions", r.changed.map(x => x.app.name).join(", ") + (r.changed.length === 1 ? " has" : " have") + " a newer version than your saved copy. Click here to open Updates.", () => openApp(UPDATES)); }).catch(() => { /* no answer: the Updates app checks again when it opens */ }); // restored apps may be older than what apps.json offers now
   if (await winDialog("Import finished. Restart VUS-OS now so everything takes effect (lock screen, windows, update settings)?\n\nThis keeps the page open.", [["Restart now", "y"], ["Later", false]]) === "y") softRestart();
 }
 
