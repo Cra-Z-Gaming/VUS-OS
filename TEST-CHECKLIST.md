@@ -131,3 +131,10 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 4. Import it again in a clean browser and press "Skip them": the apps and everything not locked come back, settings and positions do not, and the notice says the locked parts were not restored.
 5. Sign in to MZK, then Export with "Passwords and logins" OFF. Import that in a clean browser: MZK is NOT signed in (the sign-in database is left out). Export again with "Passwords and logins" ON and a passphrase, import with "Restore them" and the passphrase: MZK is signed in.
 6. In the Import list of saved databases, firebaseLocalStorageDb only shows up when the passphrase was given.
+
+## 18. New on 12.12.2026 2:16 PM (Export and Import look). Push index.html and upd.txt first
+1. Export a backup: the window has a header and sections. Every checkbox and padlock still works as before (lock Settings, turn on "Passwords and logins", and so on).
+2. Import a backup: the first window lists what is inside with icons and counts. Check the numbers match what you exported. Locked and encrypted parts show a badge.
+3. Press Merge: the follow-up windows (restore the encrypted parts, restore the saved apps, saved databases) all look the same style. Press Esc on each: it still acts like Cancel / Skip.
+4. Try the Replace choice on a test browser: it still asks the same way and does the same as before.
+5. Look at all of it in both the dark and the light theme.

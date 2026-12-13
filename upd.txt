@@ -1,3 +1,8 @@
+12.12.2026 2:16 PM
+- New look for Export and Import. Import now opens with a "What is inside" list: each part of the backup has its own icon and line (apps, desktop layout, saved data from other pages, passwords and sign-ins, locked parts), with small badges like "Encrypted", "Locked" or "You choose which". Under it, Merge and Replace are two big clear choices, and Replace is marked in red because it can't be undone.
+- The questions that follow (restore the encrypted parts, restore the saved apps) and the list of saved databases got the same look. Their buttons do the same as before.
+- Export is sorted into sections (Apps and layout, Files, Settings, Saved data from other pages, Passwords and locked parts) with a header, so it is easier to scan. The padlocks sit at the right of each line. Nothing about what is saved has changed.
+
 12.12.2026 10:19 AM
 - New: a padlock next to Downloaded apps, Languages, Desktop positions, Start menu and Settings in Export. Click it to lock that part: it is then saved encrypted, and restoring it needs the passphrase you chose. Locking something turns on "Passwords and logins" for you, and your padlocks are remembered for the next export. Parts you don't lock stay as they were.
 - Import: when a backup has locked parts, the list says so. If you press "Restore them" and type the passphrase, the locked parts come back with everything else. If you press "Skip them", only the locked parts are left out, and a note tells you which.
