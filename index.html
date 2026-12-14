@@ -296,6 +296,23 @@ input,select,button{font-family:var(--font)}
 .dlg .bko:hover,.dlg .bko:focus{border-color:var(--ac);outline:0}.dlg .bko:first-child{border-color:var(--ac)}.dlg .bko.danger{background:rgba(128,128,128,.13);border-color:rgba(128,128,128,.55);color:inherit}.dlg .bko.danger b{color:#f87171}
 .bkg{padding:6px 12px 4px}.bkg label{margin-top:5px;margin-bottom:5px}
 .bkb .bkf{margin:0;padding:12px 20px}
+.dlg .dlgb.bkb.bkn{width:min(440px,94vw)}
+/* the password / passphrase prompt as a card (askPw when it is not the lock screen), and the icon in the progress box header */
+.lock.bkpw{background:rgba(0,0,0,.45);backdrop-filter:none;gap:0}
+.lock.bkpw .lk-p{align-items:stretch;gap:0;width:min(400px,92vw);background:#2b2b2b;color:#fff;border:1px solid var(--ac);box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.lock.bkpw .lk-t{font-size:17px;font-weight:600;line-height:1.3}
+.lock.bkpw .bks{padding:0 20px;flex:none;overflow:visible}
+.lock.bkpw .lk-in{display:block;width:100%;box-sizing:border-box;margin-top:4px}
+.lock.bkpw .lk-msg{margin-top:6px;height:auto;min-height:18px}
+.lock.bkpw .bkf{margin:0;padding:12px 20px 16px}
+.lock.bkpw .lk-ok{background:var(--ac);border-color:var(--ac);color:#fff}
+[data-theme=light] .lock.bkpw .lk-p{background:#fff;color:#111}
+[data-theme=light] .lock.bkpw .lk-in{background:#fff;border-color:#999;color:#111}
+.lock.bkpw .lk-in:focus{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac)}
+[data-theme=light] .lock.bkpw .lk-msg{color:#b3261e}
+.xp .xh{gap:10px}.xp .xh b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xp .xi{flex:none;width:26px;height:26px;display:flex;align-items:center;justify-content:center;background:var(--ac);color:#fff}.xp .xi svg{width:15px;height:15px}
+.xp .xb{height:6px}.xp .xo{font-weight:600}
 [data-theme=light] .pad input,[data-theme=light] .pad select,[data-theme=light] .stc input,[data-theme=light] .stc select{background:#fff;border-color:#999;color:#111}
 [data-theme=light] .tabs button,[data-theme=light] .card button,[data-theme=light] .item button,[data-theme=light] .stc button{background:#e6e6e6;border-color:#bbb;color:#111}
 [data-theme=light] .tabs button:hover,[data-theme=light] .card button:hover,[data-theme=light] .item button:hover,[data-theme=light] .stc button:hover{background:#d8d8d8}
@@ -393,7 +410,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.12.2026 2:16 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.13.2026 3:42 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -1148,6 +1165,19 @@ async function measureSite(onStep) { // reads every database of the other pages 
   }
   siteMeas = { dbs: out.sort((a, b) => b.size - a.size) };
   return siteMeas;
+}
+// An older VUSL database (VUSL names its games database after its version: VUSL_V16_DB, VUSL_V17_DB) that is still here next to a newer one. Only these get a "Remove old copy" button, never the newest one.
+const VUSL_DB = /^VUSL_V(\d+)_DB$/i;
+const oldVuslDb = (name, names) => { const m = VUSL_DB.exec(name); return !!m && names.some(n => { const o = VUSL_DB.exec(n); return !!o && +o[1] > +m[1]; }); };
+async function rmOldDb(name) { // asks first, checks again that a newer database exists, then deletes this one
+  let names = []; try { names = ((await indexedDB.databases()) || []).map(d => d.name); } catch { /* can't list */ }
+  if (!oldVuslDb(name, names)) return winAlert("That database is not an older copy any more, so it was left alone.");
+  const x = siteMeas && siteMeas.dbs.find(d => d.name === name), newest = names.filter(n => VUSL_DB.test(n)).sort((a, b) => +VUSL_DB.exec(b)[1] - +VUSL_DB.exec(a)[1])[0];
+  if (await winDialog(`Remove the old database "${name}"${x && x.size >= 0 ? " (" + fmt(x.size) + ", " + x.rows + " rows)" : ""}?\n\nThe newer one, "${newest}", stays. VUSL downloads its games again the first time you open them, but games you uploaded to VUSL yourself live only in the database they were saved to, so they would be lost with this one. This can't be undone.\n\nTip: make a backup with Export first.`, [["Remove it", "y", "danger"], ["Cancel", false]], "Remove old VUSL data") !== "y") return;
+  const r = await new Promise(res => { let q; try { q = indexedDB.deleteDatabase(name); } catch { return res("error"); } q.onsuccess = () => { if (siteMeas) siteMeas.dbs = siteMeas.dbs.filter(d => d.name !== name); res("ok"); }; q.onerror = () => res("error"); q.onblocked = () => res("blocked"); });
+  if (r === "blocked") return winAlert("VUSL is open and still using it. Close VUSL and the old database is removed by itself. (Press Measure again to see the list change.)");
+  if (r !== "ok") return winAlert("The database could not be removed.");
+  notify("Storage", "Removed " + name);
 }
 const fmt = b => b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : b < 1073741824 ? (b / 1048576).toFixed(1) + " MB" : (b / 1073741824).toFixed(2) + " GB";
 function pathOf(id) {
@@ -2314,15 +2344,26 @@ async function siteBuild(meta, b0, rootDir) { // the website around one html fil
     const { files, pages } = siteList(ctx.root);
     if (!files.length && Object.keys(pages).length < 2 && !folders().some(x => sameDir(x, ctx.root))) return null;
     const sm = {}, pg = {};
-    const big = [];
-    if (isVx(ctx.root) && (files.length > 30 || files.reduce((t, x) => t + (x.m.vsize || 0), 0) > 20e6)) P = makeExportPanel("Loading " + ((folders().find(x => x.id === ctx.root) || {}).name || "program"), true);
+    const big = [], skipped = [];
+    if (isVx(ctx.root) && (files.length > 30 || files.reduce((t, x) => t + (x.m.vsize || 0), 0) > 20e6)) P = makeExportPanel("Loading " + ((folders().find(x => x.id === ctx.root) || {}).name || "program"), true, { skip: "Skip this file", end: false, hint: "You can Pause, Skip this file, or Cancel.", paused: "Paused. Nothing more is loaded until you press Resume." });
     const tk = P ? P.add("Files", files.length, 1, "f") : null;
     for (let i = 0; i < files.length; i++) {
       const { m, key } = files[i];
       if (m.vsize > (OPAQUE_ORIGIN ? 30e6 : VEXE_FILE_MAX)) { big.push(key); continue; } // too big to load (left out, listed below). When the OS is opened from a file on disk every file becomes a text link, so the limit is 30 MB there
-      if (P) { if (P.cancelled) { const err = new Error("Loading cancelled"); err.vxCancel = true; throw err; } P.status(key); P.set(tk, i); if (VXG || i % 25 === 24) await new Promise(r => setTimeout(r, VXG ? 12 : 0)); } // lets the page breathe; Gentle mode waits a little after every file
-      const u = await bundleUrl(m, ctx); if (u) sm[key] = u;
+      let u;
+      if (P) {
+        const stop = () => { if (P.cancelled) { const err = new Error("Loading cancelled"); err.vxCancel = true; throw err; } };
+        stop(); await P.gate(); stop(); // Pause waits here; Cancel works while paused too
+        P.status(key); P.set(tk, i); if (VXG || i % 25 === 24) await new Promise(r => setTimeout(r, VXG ? 12 : 0)); // lets the page breathe; Gentle mode waits a little after every file
+        P.skip = false; P.canSkip(true); // Skip leaves out the file being loaded right now (for one that hangs); it is listed at the end
+        const job = bundleUrl(m, ctx); job.catch(() => {}); let done = false;
+        const watch = new Promise(res => { const w = () => (done ? res(null) : P.skip || P.cancelled ? res("skip") : setTimeout(w, 100)); w(); });
+        u = await Promise.race([job, watch]); done = true; P.canSkip(false);
+        if (u === "skip") { stop(); skipped.push(key); P.skip = false; continue; }
+      } else u = await bundleUrl(m, ctx);
+      if (u) sm[key] = u;
     }
+    if (skipped.length) notify("Skipped", skipped.length + " file" + (skipped.length === 1 ? " was" : "s were") + " skipped while loading, so the page may miss " + (skipped.length === 1 ? "it" : "them") + ": " + skipped.slice(0, 3).join(", ") + (skipped.length > 3 ? "..." : "") + ".");
     if (big.length) notify("Left out", big.length + " file" + (big.length === 1 ? " is" : "s are") + " too big (over " + (OPAQUE_ORIGIN ? "30 MB when VUS-OS is opened from a file; open it from a web address to lift that" : "300 MB") + ") and " + (big.length === 1 ? "was" : "were") + " not loaded: " + big.slice(0, 3).join(", ") + (big.length > 3 ? "..." : "") + ".");
     for (const k in pages) pg[k] = 1;
     const out = await htmlBundle(await blobText(b0), meta.parent || null, ctx, { map: sm, pages: pg, dir: relDir(meta.parent || null, ctx.root) || "", top: true });
@@ -2780,7 +2821,8 @@ async function vexeOs(f, r) { // run from memory: NO folder is made. While its w
   if (r.size > VEXE_MAXB) return winAlert("\"" + r.m.name + "\" is " + fmt(r.size) + ", which is more than this OS will load at once (1.5 GB).");
   if (r.size > VEXE_WARN && !await winConfirm(r.m.name + " is " + fmt(r.size) + ". Big programs can be slow, and on a computer with little memory they can crash the tab. Load it anyway?", "Load anyway")) return;
   const prev = LS("vexeRunning", null); // still set = the last .vexe never finished loading (the tab was closed or crashed)
-  VXG = prev ? await winConfirm("Last time a .vexe was loading (" + prev + "), the tab closed or crashed. Load this one in Gentle mode? It is slower but uses less memory.", "Gentle mode") : r.size > 50e6 || (navigator.deviceMemory || 8) <= 4; // otherwise Auto: gentle for big packages and small computers
+  const sp = getSettings().vexeSpeed; // Settings > System > Programs: auto, gentle or fast
+  VXG = sp === "gentle" ? true : prev ? await winConfirm("Last time a .vexe was loading (" + prev + "), the tab closed or crashed. Load this one in Gentle mode? It is slower but uses less memory.", "Gentle mode") : sp === "fast" ? false : r.size > 50e6 || (navigator.deviceMemory || 8) <= 4; // otherwise Auto: gentle for big packages and small computers
   save("vexeRunning", r.m.name);
   const sid = "vx:" + newId() + ":", dirs = new Map();
   const dirOf = path => { // the folder id for "img/ui" (made on the way)
@@ -2996,13 +3038,14 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
         <label>Recycle Bin: delete items after<select data-k="binDays" data-n="1">${opts([[0, "Never (don't delete)"], [1, "1 day"], [3, "3 days"], [7, "1 week"], [14, "2 weeks"], [30, "1 month"], [180, "6 months"]], s.binDays)}</select></label>
         <label>Opening speed limiter<select data-k="limiter">${opts([["off", "Off (instant)"], ["low", "Low"], ["med", "Medium"], ["high", "High"]], s.limiter)}</select></label><p>Big files and apps open one at a time behind a progress bar. Small ones still open instantly.</p>
         <h3>Biggest items</h3>${items.slice(0, bigAll ? 100 : 5).map(x => `<div class="item row"><div style="flex:1;overflow:hidden"><b>${esc(x.n)}</b><small>${fmt(x.size)}</small></div><button data-act="${x.act}" data-i="${esc(x.id)}">${x.b}</button></div>`).join("") || "<p>Nothing stored yet.</p>"}${items.length > 5 ? `<button data-act="bigtoggle">${bigAll ? "Show less" : `Show more (${Math.min(items.length, 100) - 5} more)`}</button>` : ""}
-        <h3>Other data on this site</h3><p>Saves kept by games and other pages on this site are not VUS-OS files, so they are not in the list above. Press the button to measure them.</p>${siteMeas ? siteMeas.dbs.map(x => `<div class="item row"><div style="flex:1;overflow:hidden"><b>${esc(x.name)}</b><small>${x.size < 0 ? "couldn't be read right now" : fmt(x.size) + " · " + x.rows + " rows"}</small></div></div>`).join("") || "<p>No saved data from other pages.</p>" : ""}<button data-act="measure">${siteMeas ? "Measure again" : "Measure saved data from other pages"}</button> <span id="meas"></span>
+        <h3>Other data on this site</h3><p>Saves kept by games and other pages on this site are not VUS-OS files, so they are not in the list above. Press the button to measure them.</p>${siteMeas ? siteMeas.dbs.map(x => `<div class="item row"><div style="flex:1;overflow:hidden"><b>${esc(x.name)}</b><small>${x.size < 0 ? "couldn't be read right now" : fmt(x.size) + " · " + x.rows + " rows"}</small></div>${!GUEST && oldVuslDb(x.name, siteMeas.dbs.map(d => d.name)) ? `<button data-act="rmold" data-i="${esc(x.name)}">Remove old copy</button>` : ""}</div>`).join("") || "<p>No saved data from other pages.</p>" : ""}<button data-act="measure">${siteMeas ? "Measure again" : "Measure saved data from other pages"}</button> <span id="meas"></span>
         <h3>Backup</h3><p>Save your apps, files, Start menu, settings and saves from games to one file, or restore them from one. Passwords are optional and encrypted.</p><button data-act="bkexp">Export...</button> <button data-act="bkimp">Import...</button>`;
     },
     system: () => {
       const s = getSettings();
       return `<h2>System</h2><h3>Multitasking</h3><label>Snap windows to screen edges<input type="checkbox" data-k="snap" ${s.snap ? "checked" : ""}></label><p>Drag a window to the left or right edge for half the screen, or to the top edge to maximize it.</p><h3>Files</h3><label>Ask what to do with several files<input type="checkbox" data-k="askMulti" ${s.askMulti !== false ? "checked" : ""}></label><p>When you drop or move two or more files at once, you choose: put them all there, put them in a new folder, or cancel.</p>
         <label>Remember each app's window size and position<input type="checkbox" data-k="rememberWin" ${s.rememberWin ? "checked" : ""}></label>
+        <h3>Programs (.vexe)</h3><label>Load speed<select data-k="vexeSpeed">${opts([["auto", "Auto"], ["gentle", "Gentle (slower, easier on the computer)"], ["fast", "Fast"]], s.vexeSpeed || "auto")}</select></label><p>How a .vexe program loads when you run it in the OS. Auto uses Gentle for big programs (over 50 MB) and for computers with 4 GB of memory or less. Gentle waits a little after every file, so a weak computer like a Chromebook isn't overloaded. Fast never waits. A big program shows a loading box where you can Pause it or Skip a file that hangs.</p>
         <h3>Keyboard shortcuts</h3><label>Enable keyboard shortcuts<input type="checkbox" data-k="keys" ${s.keys ? "checked" : ""}></label><label>File shortcuts (Ctrl+C/X/V/A, Delete or Alt+Backspace, F2)<input type="checkbox" data-k="keysFile" ${s.keysFile ? "checked" : ""}></label><label>Editor shortcuts (Ctrl+S and Ctrl+O in Notepad, Ctrl+S in the shortcut editor)<input type="checkbox" data-k="keysEdit" ${s.keysEdit ? "checked" : ""}></label><p>The master switch turns all of these off, plus the lock key. Basic keys like Esc and Enter in dialogs always work.</p>
         ${gitTokBox()}
         <h3>About</h3><label>Site name<input type="text" data-k="site" value="${esc(s.site)}" maxlength="40"></label><button data-act="diag">Copy diagnostic info</button> <button data-act="rstset">Reset settings</button><p>Diagnostic info (version, browser, storage, settings and recent errors, but no files or passwords) is copied so you can paste it when reporting a problem. Reset settings keeps your files and apps.</p>
@@ -3065,6 +3108,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     else if (d.act === "delf") winConfirm("Delete this file permanently? (It skips the Recycle Bin.)", "Delete").then(ok => ok && deleteFile(d.i, true).then(draw));
     else if (d.act === "delc") clearCache(d.i).then(draw);
     else if (d.act === "bigtoggle") { bigAll = !bigAll; draw(); }
+    else if (d.act === "rmold") rmOldDb(d.i).then(draw);
     else if (d.act === "measure") { t.disabled = true; const m = box.querySelector("#meas"); measureSite(n => { if (m) m.textContent = "Measuring " + n + "..."; }).then(() => { if (root.isConnected) draw(); }); }
     else if (d.act === "upd") openApp(UPDATES);
     else if (d.act === "pwset") setPw().then(draw);
@@ -3219,7 +3263,7 @@ const WHATSNEW = { builtin: 1, single: 1, name: "What's new", icon: "svg:info", 
   root.innerHTML = `<div class="pad"><h2>What's new</h2><p style="font-size:12px;color:var(--mute)">You have Version-${esc(OS_VERSION)}</p>` + (list.length ? list.map(e => { const t = verTime(e.v), tag = t === me ? "Installed" : t > me ? "Newer than yours" : ""; return `<div style="border-top:1px solid var(--bd);padding-top:10px"><b>Version-${esc(e.v)}</b>${tag ? ` <span style="font-size:11px;color:var(--ac2)">${tag}</span>` : ""}${e.notes.map(n => `<p style="font-size:13px;margin-top:4px">• ${esc(n)}</p>`).join("")}</div>`; }).join("") : '<p style="font-size:13px">The update log could not be loaded. Connect to the internet once and it will be saved for offline use.</p>') + "</div>";
 }};
 const CURSOR_DEFAULTS = { cursorMode: "default", cursorColor: "#ffffff", cursorSize: 24, cursorImg: "", cursorHot: "tl", cirR: 12, cirFill: "#ffffff", cirNoFill: false, cirAlpha: 100, cirW: 2, cirStroke: "#000000", cirNoStroke: false, chUp: true, chDown: true, chLeft: true, chRight: true, chW: 2, chLen: 14, chGap: 0, chColor: "#ffffff", chOutline: true }; // Settings > Cursor. "default" = the normal cursor, so new users see no change
-const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, dnd: false, showIcons: true, askMulti: true, sndMouse: true, sndKey: true, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
+const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, dnd: false, showIcons: true, askMulti: true, sndMouse: true, sndKey: true, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
 // ----- Click and key sounds: one mouse click sound and one key sound. The two files (assets/sounds/mouseclick.wav and assets/sounds/keyclick.wav in the repo, listed in C:\System; to change a sound, replace the file under the same name and change OS_VERSION, because the OS only downloads them again after an update) are fetched once and kept in the OS, so they work offline; until then a built-in beep plays. The pitch changes a little on every play so it doesn't sound repetitive. Settings > Cursor: on / off, volume and your own sound for each -----
 const SND_FILES = { mouse: "assets/sounds/mouseclick.wav", key: "assets/sounds/keyclick.wav" }, SND_MAXSEC = 3, SND_MAXBYTES = 1.5e6;
 const sndK = k => k === "mouse" ? { on: "sndMouse", vol: "sndMouseVol", cus: "sndMouseCus" } : { on: "sndKey", vol: "sndKeyVol", cus: "sndKeyCus" };
@@ -3683,8 +3727,8 @@ function askPw(title, o = {}) { // resolves with the typed password, or null if 
     const on = layout === "pw" ? {} : lockWidgetsGet(S), list = LOCK_WIDGETS.filter(w => on[w.id]);
     const place = () => lkPlace(on, list, layout), pl = place();
     const freeW = list.map(w => `<div class="lkw lkf lkw-${w.id}" data-wid="${w.id}" style="${lkCss(pl[w.id])}">${w.html(on[w.id], S)}</div>`).join("");
-    const el = document.createElement("div"); el.className = "lock" + (o.full ? " full" : "");
-    el.innerHTML = `${o.full && freeW ? `<div class="lk-f">${freeW}</div>` : ""}${o.full && two ? '<div class="lk-hint">Click or press any key to unlock</div>' : ""}<div class="lk-p">${o.full && S.userPic ? `<img class="lk-av" src="${esc(S.userPic)}" alt="">` : ""}<div class="lk-t">${esc(title)}</div><input class="lk-in" type="password" autocomplete="off" autocapitalize="off"><div class="lk-msg"></div><button class="lk-ok">OK</button><div class="lk-foot">${o.full ? '<a data-g="1">Enter as Guest</a>' : ""}${o.cancel ? '<a data-c="1">Cancel</a>' : ""}</div></div>`;
+    const el = document.createElement("div"); el.className = "lock" + (o.full ? " full" : " bkpw");
+    el.innerHTML = !o.full ? `<div class="lk-p"><div class="bkh"><div class="bki">${bkSvg(/passphrase/i.test(title) ? "key" : "lock")}</div><div><div class="lk-t">${esc(title)}</div>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</div></div><div class="bks"><input class="lk-in" type="password" autocomplete="off" autocapitalize="off"><div class="lk-msg"></div></div><div class="dlgf bkf"><button class="lk-ok">OK</button>${o.cancel ? '<button data-c="1">Cancel</button>' : ""}</div></div>` : `${o.full && freeW ? `<div class="lk-f">${freeW}</div>` : ""}${o.full && two ? '<div class="lk-hint">Click or press any key to unlock</div>' : ""}<div class="lk-p">${o.full && S.userPic ? `<img class="lk-av" src="${esc(S.userPic)}" alt="">` : ""}<div class="lk-t">${esc(title)}</div><input class="lk-in" type="password" autocomplete="off" autocapitalize="off"><div class="lk-msg"></div><button class="lk-ok">OK</button><div class="lk-foot">${o.full ? '<a data-g="1">Enter as Guest</a>' : ""}${o.cancel ? '<a data-c="1">Cancel</a>' : ""}</div></div>`;
     const inp = el.querySelector(".lk-in"), msg = el.querySelector(".lk-msg"), wEls = [".lk-f", ".lk-w", ".lk-hint"].map(c => el.querySelector(c)).filter(Boolean), pEl = el.querySelector(".lk-p");
     let busy = false, stage = two ? "w" : "p", last = Date.now(); const born = last, nodes = list.map(w => [w, el.querySelector(`[data-wid="${w.id}"]`), on[w.id]]);
     const setStage = st => { // two-screen mode: "w" = widgets only, "p" = password box
@@ -4134,6 +4178,18 @@ async function appCopyRestore(ac, ents, P, tk, notes, back) { // puts each saved
   if (absent.length) { addExtras(); back.splice(0, back.length, ...back.map(a => catalog.find(x => x.name === a.name) || a)); notes.push(absent.length + " app" + (absent.length === 1 ? " is" : "s are") + " no longer in the app list (" + absent.map(a => a.name).join(", ") + "), so " + (absent.length === 1 ? "it was" : "they were") + " kept from the backup."); }
   if (bad) notes.push(bad + " app copy" + (bad === 1 ? " was" : "ies were") + " empty or could not be saved.");
 }
+// ----- Icon positions of things that are gone. A backup only needs the positions of icons that still exist. A position is dropped when its file or folder is gone (the Recycle Bin counts as still here), or when its app is not installed, not in the app list, not pinned and not in the saved app entries. Without a loaded app list no app position is dropped. Nothing is changed here, it only builds the smaller list for a backup.
+function prunePos(pos) {
+  const out = {}; let dropped = 0;
+  const fi = new Set(fmeta().map(f => f.id)), fo = new Set(folders().map(f => f.id)), b = getBin(), bf = new Set(b.files.map(f => f.id)), bo = new Set(b.folders.map(f => f.id));
+  const ap = new Set([...installed(), ...startKeys(), ...pinnedKeys(), ...Object.keys(LS("appEntries", {})), ...catalog.map(a => key(a))]), nm = new Set(catalog.map(a => a.name)), apps = catDone && catOk && catalog.length > 0;
+  for (const k in pos) {
+    const i = k.indexOf(":"), kind = i < 0 ? "" : k.slice(0, i), id = k.slice(i + 1);
+    const gone = kind === "file" ? !fi.has(id) && !bf.has(id) : kind === "folder" ? !fo.has(id) && !bo.has(id) : kind === "app" ? apps && id !== "__bin" && !ap.has(id) && !nm.has(appName(id)) : false;
+    if (gone) dropped++; else out[k] = pos[k];
+  }
+  return { pos: out, dropped };
+}
 // ----- Backup dialogs: one look for the Import summary and its questions (the Export dialog and the saved-data list use the same classes, "bk..." in the style sheet). -----
 const BK_ICON = {
   apps: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
@@ -4146,15 +4202,16 @@ const BK_ICON = {
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 018 0v4"/>',
   backup: '<path d="M21 8v12H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>',
-  down: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'
+  down: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
+  warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>'
 };
 const bkSvg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${BK_ICON[k] || BK_ICON.backup}</svg>`;
-function bkDialog(o) { // o: { icon, title, sub, lead, rowsTitle, rows: [{ icon, title, text, chip, lock }], warn, choicesTitle, choices: [{ v, label, text, danger }], buttons: [[label, value, class]] }. Resolves with the chosen value; Esc picks the last button. Buttons carry data-l (their label)
+function bkDialog(o) { // o: { narrow (a smaller card), icon, title, sub, lead, rowsTitle, rows: [{ icon, title, text, chip, lock }], warn, choicesTitle, choices: [{ v, label, text, danger }], buttons: [[label, value, class]] }. Resolves with the chosen value; Esc picks the last button. Buttons carry data-l (their label)
   return new Promise(res => {
     const ch = o.choices || [], bt = o.buttons || [], all = [...ch, ...bt.map(([label, v, cls]) => ({ label, v, cls }))];
     const rows = (o.rows || []).map(r => `<div class="bkr${r.lock ? " bkk" : ""}"><span class="bkv">${bkSvg(r.icon)}</span><div class="bkx"><b>${esc(r.title)}</b>${r.text ? `<span>${esc(r.text)}</span>` : ""}</div>${r.chip ? `<span class="bkc${r.lock ? " bkl" : ""}">${esc(r.chip)}</span>` : ""}</div>`).join("");
     const el = document.createElement("div"); el.className = "dlg";
-    el.innerHTML = `<div class="dlgb bkb"><div class="bkh"><div class="bki">${bkSvg(o.icon)}</div><div><b>${esc(o.title)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</div></div><div class="bks">${o.lead ? `<p class="bkp">${esc(o.lead).replace(/\n/g, "<br>")}</p>` : ""}${rows && o.rowsTitle ? `<div class="bkt">${esc(o.rowsTitle)}</div>` : ""}${rows}${o.warn ? `<div class="bkw">${esc(o.warn)}</div>` : ""}${ch.length && o.choicesTitle ? `<div class="bkt">${esc(o.choicesTitle)}</div>` : ""}${ch.length ? `<div class="bkch">${ch.map((c, i) => `<button class="bko${c.danger ? " danger" : ""}" data-i="${i}" data-l="${esc(c.label)}"><b>${esc(c.label)}</b><span>${esc(c.text || "")}</span></button>`).join("")}</div>` : ""}</div><div class="dlgf bkf">${bt.map(([l, v, c], i) => `<button data-i="${ch.length + i}" data-l="${esc(l)}" class="${c || ""}">${esc(l)}</button>`).join("")}</div></div>`;
+    el.innerHTML = `<div class="dlgb bkb${o.narrow ? " bkn" : ""}"><div class="bkh"><div class="bki">${bkSvg(o.icon)}</div><div><b>${esc(o.title)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</div></div><div class="bks">${o.lead ? `<p class="bkp">${esc(o.lead).replace(/\n/g, "<br>")}</p>` : ""}${rows && o.rowsTitle ? `<div class="bkt">${esc(o.rowsTitle)}</div>` : ""}${rows}${o.warn ? `<div class="bkw">${esc(o.warn)}</div>` : ""}${ch.length && o.choicesTitle ? `<div class="bkt">${esc(o.choicesTitle)}</div>` : ""}${ch.length ? `<div class="bkch">${ch.map((c, i) => `<button class="bko${c.danger ? " danger" : ""}" data-i="${i}" data-l="${esc(c.label)}"><b>${esc(c.label)}</b><span>${esc(c.text || "")}</span></button>`).join("")}</div>` : ""}</div><div class="dlgf bkf">${bt.map(([l, v, c], i) => `<button data-i="${ch.length + i}" data-l="${esc(l)}" class="${c || ""}">${esc(l)}</button>`).join("")}</div></div>`;
     const finish = v => { document.removeEventListener("keydown", kd, true); el.remove(); res(v); };
     const kd = e => { if (e.key === "Escape") { e.stopPropagation(); finish(bt.length ? bt[bt.length - 1][1] : false); } };
     el.onclick = e => { const b = e.target.closest("button"); if (b) finish(all[b.dataset.i].v); };
@@ -4163,8 +4220,9 @@ function bkDialog(o) { // o: { icon, title, sub, lead, rowsTitle, rows: [{ icon,
   });
 }
 // ----- Locked parts of a backup. A padlock next to an export option (apps, languages, desktop positions, Start menu, settings) moves that option out of the plain manifest into the encrypted part of the file (secure.bin), so restoring it needs the backup's passphrase. Sign-in databases of other pages (like MZK's firebaseLocalStorageDb, which holds a login token) always travel there too, never in "Save most apps data". -----
-const LOCKABLE = Object.assign(Object.create(null), { apps: ["apps", "recentApps"], langs: ["langs", "langcfg"], pos: ["pos"], startmenu: ["startPins", "pinned"], settings: ["settings", "winGeo"] }); // option -> the manifest fields it holds (no prototype, so a name like "constructor" in a backup is not "known")
-const LOCK_NAME = { apps: "apps", langs: "languages", pos: "desktop positions", startmenu: "Start menu and taskbar pins", settings: "settings" };
+const LOCKABLE = Object.assign(Object.create(null), { apps: ["apps", "recentApps"], langs: ["langs", "langcfg"], pos: ["pos"], startmenu: ["startPins", "pinned"], settings: ["settings", "winGeo"], appearance: ["settings"], clock: ["settings"], cursor: ["settings"], windows: ["settings", "winGeo"], system: ["settings"] }); // option -> the manifest fields it holds (no prototype, so a name like "constructor" in a backup is not "known")
+const LOCK_NAME = { apps: "apps", langs: "languages", pos: "desktop positions", startmenu: "Start menu and taskbar pins", settings: "settings", appearance: "appearance settings", clock: "clock settings", cursor: "cursor settings", windows: "window settings", system: "update, storage and Recycle Bin settings" };
+const SUBLOCK = ["appearance", "clock", "cursor", "windows", "system"]; // the Settings switches that have a padlock of their own: one locks only its own group of settings (the "windows" one also the remembered window positions), and the Settings padlock covers all of them
 const LOCK_ARR = ["apps", "recentApps", "langs", "startPins", "pinned"], LOCK_OBJ = ["pos", "settings", "winGeo", "langcfg"];
 const isLoginDb = n => /^firebaseLocalStorageDb$/i.test(n) || SITE_SECRET.test(n); // a database name that looks like a sign-in
 const lockedIn = m => Array.isArray(m.locked) ? m.locked.filter(k => typeof k === "string" && k in LOCKABLE) : []; // the parts a backup says are locked
@@ -4187,8 +4245,8 @@ async function exportPicker() { // resolves with the ticked options (apps, files
     const o = document.createElement("div"); o.className = "dlg";
     const cb = (n, t, sub, off) => `<label style="display:flex;gap:8px;align-items:center;margin:6px 0 6px ${sub ? 26 : 0}px"><input type="checkbox" data-c="${n}" ${off ? "" : "checked"}>${t}</label>`;
     const lockSvg = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" style="vertical-align:middle"><path d="M12 2a5 5 0 00-5 5v3H6a2 2 0 00-2 2v8a2 2 0 002 2h12a2 2 0 002-2v-8a2 2 0 00-2-2h-1V7a5 5 0 00-5-5zm-3 8V7a3 3 0 016 0v3H9z"/></svg>';
-    const lk = k => `<button type="button" data-lock="${k}" style="background:none;border:1px solid transparent;border-radius:6px;padding:2px 5px;cursor:pointer;color:inherit;font-size:12px;opacity:.5">${lockSvg}<span class="lkt" style="display:none;margin-left:4px">locked</span></button>`;
-    const cbl = (n, t) => GUEST ? cb(n, t) : `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">${cb(n, t)}${lk(n)}</div>`; // an option with a padlock: lock it to save it encrypted (needs the passphrase to restore)
+    const lk = k => `<button type="button" data-lock="${k}" style="background:none;border:1px solid transparent;border-radius:6px;padding:2px 5px;cursor:pointer;color:inherit;font-size:12px;opacity:.5;white-space:nowrap;flex:none">${lockSvg}<span class="lkt" style="display:none;margin-left:4px">locked</span></button>`;
+    const cbl = (n, t, sub) => GUEST ? cb(n, t, sub) : `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">${cb(n, t, sub)}${lk(n)}</div>`; // an option with a padlock: lock it to save it encrypted (needs the passphrase to restore)
     const locks = new Set(GUEST ? [] : (Array.isArray(LS("xpLocks", [])) ? LS("xpLocks", []) : []).filter(k => k in LOCKABLE)); // your padlocks are remembered
     const siteBox = Object.keys(sc.groups).length || sc.dbs.length - ld.length || sc.appKeys.length ? cb("site", "Save most apps data") + '<p style="font-size:12px;opacity:.7;margin:0 0 6px 26px">Saves from games and other apps on this site (scores, progress, settings), plus the data VUS-OS apps keep (like Notes). Only pages hosted on this same site can be read.</p>' : "";
     const inp = "width:100%;padding:6px 8px;background:rgba(128,128,128,.2);border:1px solid rgba(128,128,128,.6);color:inherit;outline:0";
@@ -4201,9 +4259,9 @@ async function exportPicker() { // resolves with the ticked options (apps, files
     const gameBox = gs.map((g, i) => cb("games" + i, esc(g.label) + " (" + g.games + ")", 1, gOn && gOn[g.app] === false) + `<p style="${pnote}">The games ${esc(g.app)} downloaded. Untick to leave them out and make the backup much smaller: ${esc(g.app)} downloads a game again the first time you open it, so you need a connection then. Games you uploaded to ${esc(g.app)} yourself are always saved. Your choice is remembered.</p>`).join("");
     const pwBox = GUEST ? "" : `<div>${cb("passwords", "Passwords and logins", 0, 1)}<p style="font-size:12px;opacity:.75;margin:0 0 6px 26px">Off by default. Includes your VUS-OS lock passwords${gitTokGet() ? (nSec ? ", your GitHub token" : " and your GitHub token") : ""}${nSec ? ` and ${nSec} saved login/token item${nSec === 1 ? "" : "s"} from other pages` : ""}. ${ld.length ? "Sign-ins that other pages keep in databases (" + esc(ld.join(", ")) + ") are in here too, not in Save most apps data. " : ""}They are encrypted in the file, and you need the passphrase below to restore them. The padlock next to an option above moves that option in here too: it is then encrypted, and restoring it needs the passphrase.</p><div class="xpw" style="display:none;margin-left:26px"><input class="xp1" type="password" autocomplete="new-password" placeholder="Passphrase (8+ characters)" style="${inp};margin-bottom:6px"><input class="xp2" type="password" autocomplete="new-password" placeholder="Repeat passphrase" style="${inp}"><div class="xmsg" style="color:#f87171;font-size:12px;min-height:16px;margin-top:4px"></div></div></div>`;
     const card = (...x) => `<div class="bkg">${x.join("")}</div>`, head = t => `<div class="bkt">${t}</div>`;
-    o.innerHTML = `<div class="dlgb bkb"><div class="bkh"><div class="bki">${bkSvg("backup")}</div><div><b>Export a backup</b><small>Choose what goes into the file.${GUEST ? "" : " Passwords stay out unless you turn them on at the bottom. The padlock next to an option saves it encrypted."}</small></div></div><div class="bks">${head("Apps and layout")}${card(cbl("apps", "Downloaded apps"), appBox)}${langBox ? card(langBox) : ""}${card(cbl("pos", "Desktop positions (where icons sit)"))}${card(cbl("startmenu", "Start menu tiles and taskbar pins"))}${head("Files")}${card(cb("files", "Files and custom apps (text, HTML, music, video, anything you uploaded)"))}${head("Settings")}${card(cbl("settings", "Settings"), cb("appearance", "Appearance (theme, accent, background, icon size, app icons, name)", 1), cb("cursor", "Cursor (shape, size, colors, your own image)", 1), cb("clock", "Clock (24-hour time)", 1), cb("windows", "Windows (snap, remembered positions, keyboard shortcut switches)", 1), cb("system", "Updates, storage and Recycle Bin", 1))}${siteBox || gameBox || cacheBox ? head("Saved data from other pages") : ""}${siteBox || gameBox ? card(siteBox, gameBox) : ""}${cacheBox ? card(cacheBox) : ""}${pwBox ? head("Passwords and locked parts") + `<div class="bkg">${pwBox}</div>` : ""}</div><div class="dlgf bkf"><button data-ok="1">Export</button><button>Cancel</button></div></div>`;
+    o.innerHTML = `<div class="dlgb bkb"><div class="bkh"><div class="bki">${bkSvg("backup")}</div><div><b>Export a backup</b><small>Choose what goes into the file.${GUEST ? "" : " Passwords stay out unless you turn them on at the bottom. The padlock next to an option saves it encrypted."}</small></div></div><div class="bks">${head("Apps and layout")}${card(cbl("apps", "Downloaded apps"), appBox)}${langBox ? card(langBox) : ""}${card(cbl("pos", "Desktop positions (where icons sit)"))}${card(cbl("startmenu", "Start menu tiles and taskbar pins"))}${head("Files")}${card(cb("files", "Files and custom apps (text, HTML, music, video, anything you uploaded)"))}${head("Settings")}${card(cbl("settings", "Settings"), cbl("appearance", "Appearance (theme, accent, background, icon size, app icons, name)", 1), cbl("cursor", "Cursor (shape, size, colors, your own image)", 1), cbl("clock", "Clock (24-hour time)", 1), cbl("windows", "Windows (snap, remembered positions, keyboard shortcut switches)", 1), cbl("system", "Updates, storage and Recycle Bin", 1))}${siteBox || gameBox || cacheBox ? head("Saved data from other pages") : ""}${siteBox || gameBox ? card(siteBox, gameBox) : ""}${cacheBox ? card(cacheBox) : ""}${pwBox ? head("Passwords and locked parts") + `<div class="bkg">${pwBox}</div>` : ""}</div><div class="dlgf bkf"><button data-ok="1">Export</button><button>Cancel</button></div></div>`;
     const paintLocks = () => { // padlocks light up when on, and a locked option turns "Passwords and logins" on (the passphrase boxes appear)
-      o.querySelectorAll("[data-lock]").forEach(b => { const on = locks.has(b.dataset.lock); b.style.opacity = on ? 1 : .5; b.style.borderColor = on ? "currentColor" : "transparent"; b.querySelector(".lkt").style.display = on ? "inline" : "none"; b.title = on ? "Locked: saved encrypted, needs the passphrase to restore. Click to unlock." : "Lock: save this encrypted, so restoring it needs the passphrase."; });
+      o.querySelectorAll("[data-lock]").forEach(b => { const k = b.dataset.lock, inh = SUBLOCK.includes(k) && locks.has("settings"), on = locks.has(k) || inh; b.style.opacity = on ? 1 : .5; b.style.borderColor = on ? "currentColor" : "transparent"; b.querySelector(".lkt").style.display = on ? "inline" : "none"; b.title = inh ? "Locked together with Settings. Unlock Settings to choose this one by itself." : on ? "Locked: saved encrypted, needs the passphrase to restore. Click to unlock." : "Lock: save this encrypted, so restoring it needs the passphrase."; });
       if (locks.size) { const pw = o.querySelector('[data-c="passwords"]'); if (pw) { pw.checked = true; o.querySelector(".xpw").style.display = "block"; } }
     };
     paintLocks();
@@ -4218,7 +4276,7 @@ async function exportPicker() { // resolves with the ticked options (apps, files
     };
     o.onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.lock) { if (locks.has(b.dataset.lock)) locks.delete(b.dataset.lock); else locks.add(b.dataset.lock); paintLocks(); return; }
+      if (b.dataset.lock) { const k = b.dataset.lock; if (SUBLOCK.includes(k) && locks.has("settings")) return; /* the Settings padlock already holds it */ if (locks.has(k)) locks.delete(k); else locks.add(k); paintLocks(); return; }
       if (!b.dataset.ok) { o.remove(); return res(null); }
       const r = Object.fromEntries([...o.querySelectorAll("[data-c]")].map(c => [c.dataset.c, c.checked]));
       if (r.passwords) {
@@ -4244,18 +4302,18 @@ async function exportPicker() { // resolves with the ticked options (apps, files
 }
 let XP = null; // the export progress panel while an export runs
 const closeXP = () => { if (XP) { XP.el.remove(); XP = null; } };
-function makeExportPanel(title = "Exporting backup", cancellable = true, ctl = false) { // progress panel in the corner (it sits in the toast stack, so it follows the taskbar position): overall bar and time left, one bar per task, and Cancel
-  const el = document.createElement("div"); el.className = "xp";
-  el.innerHTML = `<div class="xh"><b>${esc(title)}</b><button>Cancel</button></div><div class="xr xo"><span>Starting...</span>Overall<div class="xb"><i></i></div></div>${ctl ? '<div class="xc"><button data-c="pa">Pause</button><button data-c="sk">Skip this one</button><button data-c="en">End import</button></div>' : ""}<div class="xs"></div><div class="xl"></div>`;
+function makeExportPanel(title = "Exporting backup", cancellable = true, ctl = false) { // ctl = Pause / Skip / End buttons: true (an import), or { skip: "Skip this file", end: false (no End button), hint: "...", paused: "..." } to rename or leave out some (the .vexe loader). Progress panel in the corner (it sits in the toast stack, so it follows the taskbar position): overall bar and time left, one bar per task, and Cancel
+  const el = document.createElement("div"), cl = ctl && typeof ctl === "object" ? ctl : {}; el.className = "xp";
+  el.innerHTML = `<div class="xh"><span class="xi">${bkSvg(/import/i.test(title) ? "down" : /load/i.test(title) ? "apps" : /packag/i.test(title) ? "folder" : "backup")}</span><b>${esc(title)}</b><button>Cancel</button></div><div class="xr xo"><span>Starting...</span>Overall<div class="xb"><i></i></div></div>${ctl ? `<div class="xc"><button data-c="pa">Pause</button><button data-c="sk">${esc(cl.skip || "Skip this one")}</button>${cl.end === false ? "" : `<button data-c="en">${esc(cl.end || "End import")}</button>`}</div>` : ""}<div class="xs"></div><div class="xl"></div>`;
   const P = { el, tasks: [], cancelled: false, paused: false, skip: false, ended: false, lastBeat: Date.now(), st: "" }, t0 = Date.now(), list = el.querySelector(".xl"), btn = el.querySelector("button"), ov = el.querySelector(".xo");
   let best = 0, last = 0;
   const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
   P.check = () => { if (P.cancelled) throw new Error("Export cancelled"); };
-  btn.onclick = () => { P.cancelled = true; btn.disabled = true; btn.textContent = "Cancelling..."; };
+  btn.onclick = () => { P.cancelled = true; P.paused = false; btn.disabled = true; btn.textContent = "Cancelling..."; }; // (Cancel also ends a pause)
   if (!cancellable) btn.style.display = "none"; // an import has its own Pause / Skip / End buttons instead (below)
   const xs = el.querySelector(".xs"), paintStatus = () => { // the line under the overall bar: what is happening now, and a hint when nothing has moved for a while
     const idle = Date.now() - P.lastBeat;
-    xs.textContent = (P.paused ? "Paused. Nothing is written until you press Resume." : P.st) + (ctl && !P.paused && !P.ended && !P.finished && idle > 8000 ? (P.st ? "\n" : "") + "No progress for " + Math.round(idle / 1000) + " s. A very big item may still be loading, or the computer is busy. You can Pause, Skip this one, or End." : "");
+    xs.textContent = (P.paused ? cl.paused || "Paused. Nothing is written until you press Resume." : P.st) + (ctl && !P.paused && !P.ended && !P.finished && idle > 8000 ? (P.st ? "\n" : "") + "No progress for " + Math.round(idle / 1000) + " s. A very big item may still be loading, or the computer is busy. " + (cl.hint || "You can Pause, Skip this one, or End.") : "");
   };
   P.status = t => { P.st = t || ""; paintStatus(); };
   P.beat = () => { P.lastBeat = Date.now(); };
@@ -4263,7 +4321,7 @@ function makeExportPanel(title = "Exporting backup", cancellable = true, ctl = f
   P.stopNow = () => (P.ended ? "end" : P.skip ? "skip" : "");
   P.canSkip = () => {};
   if (ctl) {
-    const cb = k => el.querySelector('[data-c="' + k + '"]'), pa = cb("pa"), sk = cb("sk"), en = cb("en");
+    const cb = k => el.querySelector('[data-c="' + k + '"]'), pa = cb("pa"), sk = cb("sk"), en = cb("en") || { style: {} }; // (the loader has no End button: it has Cancel)
     sk.disabled = true;
     pa.onclick = () => { P.paused = !P.paused; pa.textContent = P.paused ? "Resume" : "Pause"; P.beat(); paintStatus(); P.draw(true); };
     sk.onclick = () => { if (sk.disabled) return; P.skip = true; sk.disabled = true; P.status("Skipping..."); };
@@ -4314,7 +4372,7 @@ function makeExportPanel(title = "Exporting backup", cancellable = true, ctl = f
 }
 async function doExport() {
   const c = await exportPicker(); if (!c) return;
-  if (c.passwords && !(window.crypto && crypto.subtle)) return winAlert("Passwords can only be exported on a secure (https) page, because they have to be encrypted.");
+  if (c.passwords && !(window.crypto && crypto.subtle)) return bkDialog({ narrow: 1, icon: "lock", title: "Passwords can't be exported here", lead: "Passwords can only be exported on a secure (https) page, because they have to be encrypted.", buttons: [["OK", true]] });
   const P = XP = makeExportPanel();
   const m = { app: "vus-os", v: 2, date: Date.now() }, entries = [], st = getSettings(), keep = {}, unread = [];
   if (c.apps) { m.apps = installed(); m.recentApps = LS("recentApps", []); }
@@ -4337,7 +4395,7 @@ async function doExport() {
     m.files = fmeta(); m.folders = folders(); m.favs = favs(); m.recent = recentIds();
     for (const f of m.files) { const b = await dbGet(f.id, "files"); if (b) entries.push({ name: "files/" + f.id, blob: b, date: f.mod }); } // Blob references only, the data is read one file at a time while zipping
   }
-  if (c.pos) m.pos = LS("pos", {});
+  let posDrop = 0; if (c.pos) { const pr = prunePos(LS("pos", {})); m.pos = pr.pos; posDrop = pr.dropped; } // positions of icons that are gone are left out
   if (c.windows) m.winGeo = LS("winGeo", {});
   const known = Object.values(SETTING_GROUPS).flat(); // any setting not listed in a group is saved under the last one, so new settings are never skipped
   for (const g in SETTING_GROUPS) if (c[g]) (g === "system" ? [...SETTING_GROUPS.system, ...Object.keys(st).filter(k => !known.includes(k))] : SETTING_GROUPS[g]).forEach(k => { if (k !== "bgFile" || c.files) keep[k] = st[k]; });
@@ -4383,7 +4441,20 @@ async function doExport() {
   }
   if (Object.keys(keep).length) m.settings = keep;
   const mx = {}, lockedNow = []; // locked parts: taken out of the plain manifest, saved encrypted
-  if (c.passwords && c.locks) for (const k of c.locks) { if (!(k in LOCKABLE) || !c[k]) continue; let any = false; for (const f of LOCKABLE[k]) if (f in m) { mx[f] = m[f]; delete m[f]; any = true; } if (any) lockedNow.push(k); }
+  if (c.passwords && c.locks) for (const k of [...c.locks.filter(x => !SUBLOCK.includes(x)), ...c.locks.filter(x => SUBLOCK.includes(x))]) { // whole parts first, then single groups of settings
+    if (!(k in LOCKABLE) || !c[k]) continue;
+    let any = false;
+    if (SUBLOCK.includes(k)) { // one group of settings: only its own settings move out (the Settings padlock, when it took effect, already holds all of them)
+      if (lockedNow.includes("settings")) continue;
+      if (m.settings) {
+        const part = {}; for (const f of (k === "system" ? [...SETTING_GROUPS.system, ...Object.keys(st).filter(x => !known.includes(x))] : SETTING_GROUPS[k])) if (f in m.settings) { part[f] = m.settings[f]; delete m.settings[f]; }
+        if (Object.keys(part).length) { mx.settings = { ...(mx.settings || {}), ...part }; any = true; }
+        if (!Object.keys(m.settings).length) delete m.settings;
+      }
+      if (k === "windows" && m.winGeo) { mx.winGeo = m.winGeo; delete m.winGeo; any = true; }
+    } else for (const f of LOCKABLE[k]) if (f in m) { mx[f] = m[f]; delete m[f]; any = true; }
+    if (any) lockedNow.push(k);
+  }
   const tkP = P.add("Packing everything else", 1, 1, "b");
   if (c.passwords) { // lock passwords + login-looking keys from other pages, encrypted with the chosen passphrase
     const sec = { auth: localStorage.getItem(AUTH_KEY), ls: {}, git: gitTokGet() };
@@ -4395,7 +4466,7 @@ async function doExport() {
     P.status("");
     if (pwItems || sec.mx || sec.dbs.length) { const tkS = P.add("Encrypting passwords", 1, 2); const e = await encryptSecure(JSON.stringify(sec), c.pass); P.set(tkS, 1); m.secure = { ...e.meta, git: sec.git ? 1 : 0, pw: pwItems ? 1 : 0, dbs: sec.dbs.length }; if (lockedNow.length) m.locked = lockedNow; entries.push({ name: "secure.bin", data: e.data }); }
   }
-  if (!m.apps && !m.files && !m.pos && !m.settings && !m.winGeo && !m.startPins && !m.site && !m.cache && !m.secure) return winDialog("Nothing was selected.", [["OK", true]]);
+  if (!m.apps && !m.files && !m.pos && !m.settings && !m.winGeo && !m.startPins && !m.site && !m.cache && !m.secure) { closeXP(); return bkDialog({ narrow: 1, icon: "warn", title: "Nothing was selected", lead: "Tick at least one thing to put in the backup.", buttons: [["OK", true]] }); } // (the progress box goes away first, so it does not sit behind the card)
   entries.unshift({ name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(m)) });
   const rest = entries.reduce((t, e) => t + (e.name.startsWith("files/") || e.name.startsWith("cache/") ? 0 : e.blob ? e.blob.size : e.data ? e.data.length : 0), 0);
   tkP.total = Math.max(1, rest); tkP.w = Math.max(1, rest / 1e6);
@@ -4403,7 +4474,7 @@ async function doExport() {
   const zip = await makeZip(entries, { check: P.check, onBytes: bump, onEntry: bump });
   const dn = new Date(), pad = n => String(n).padStart(2, "0"), fname = "vus-os-backup " + (dn.getMonth() + 1) + "." + dn.getDate() + "." + dn.getFullYear() + " " + pad(dn.getHours()) + "-" + pad(dn.getMinutes()) + ".zip"; // month.day.year 24-hour time (a colon can't be used in file names)
   P.check(); dlBlob(fname, zip);
-  notify("Backup saved", fname + " was downloaded." + (m.locked ? " Locked with your passphrase: " + m.locked.map(k => LOCK_NAME[k]).join(", ") + "." : "") + (appMiss.length ? " App code not copied (never opened and no connection): " + appMiss.join(", ") + "." : "") + (unread.length ? " Could not read: " + unread.join(", ") + "." : "") + (c.site && c.gamesOff && c.gamesOff.length ? " Left out: " + c.gamesOff.map(g => g.games + " " + g.label).join(", ") + "." : ""));
+  notify("Backup saved", fname + " was downloaded." + (m.locked ? " Locked with your passphrase: " + m.locked.map(k => LOCK_NAME[k]).join(", ") + "." : "") + (appMiss.length ? " App code not copied (never opened and no connection): " + appMiss.join(", ") + "." : "") + (unread.length ? " Could not read: " + unread.join(", ") + "." : "") + (c.site && c.gamesOff && c.gamesOff.length ? " Left out: " + c.gamesOff.map(g => g.games + " " + g.label).join(", ") + "." : "") + (posDrop ? " Left out " + posDrop + " icon position" + (posDrop === 1 ? "" : "s") + " of files and apps that no longer exist." : ""));
   await P.finish("Backup ready. Your browser is now saving the file, which can take a minute for a big backup.", 20000); // the panel stays so there is feedback while the browser writes the download
 }
 function pickBackup() { const i = document.createElement("input"); i.type = "file"; i.accept = ".zip,application/zip"; i.onchange = () => i.files[0] && doImport(i.files[0]); i.click(); }
@@ -4506,11 +4577,11 @@ async function restoreSiteDbEntries(dbE, isRep, P, grp, notes, opt = {}) { // re
 async function doImport(file) {
   let ents, m;
   try { ents = await readZip(file); m = JSON.parse(new TextDecoder().decode(await ents.find(e => e.name === "manifest.json").data())); if (m.app !== "vus-os") throw 0; }
-  catch { return winDialog("That file is not a VUS-OS backup.", [["OK", true]]); }
+  catch { return bkDialog({ narrow: 1, icon: "warn", title: "Not a backup", lead: "That file is not a VUS-OS backup.", buttons: [["OK", true]] }); }
   let lg = langBackupRead(m); // (let: locked languages are read again after the passphrase)
   const acAll = GUEST ? [] : appCopyRead(m, ents), ck = GUEST ? [] : cacheBackupRead(m), ckN = ck.reduce((s, L) => s + L.items.length, 0); // downloaded songs the backup holds (checked)
   const parts = [m.apps && `${m.apps.length} apps${acAll.length ? " (" + acAll.length + " with saved code)" : ""}`, lg.ids.length && `${lg.ids.length} language${lg.ids.length === 1 ? "" : "s"} (${lg.ids.join(", ")})`, Object.keys(lg.cfg).length && "Git name and email", ...ck.map(L => `${L.items.length} downloaded ${L.c.what} (${L.c.app}${L.files.size ? ", with the files" : ""})`), m.files && (m.bgOnly ? "background picture" : `${m.files.length} files`), m.folders && `${m.folders.length} folders`, m.pos && "desktop positions", m.favs && m.favs.length && `${m.favs.length} favorites`, m.winGeo && "window positions", m.startPins && "Start menu tiles", m.pinned && m.pinned.length && "taskbar pins", m.site && `${m.site.keys + (m.site.app || 0)} saved items from other pages and apps${m.site.dbs ? " and " + m.site.dbs + " database" + (m.site.dbs === 1 ? "" : "s") : ""}`, m.secure && m.secure.pw !== 0 && (m.secure.git ? "saved passwords and GitHub token (encrypted)" : "saved passwords (encrypted)"), m.secure && +m.secure.dbs > 0 && `${+m.secure.dbs} saved sign-in database${+m.secure.dbs === 1 ? "" : "s"} from other pages (encrypted)`, !GUEST && lockedIn(m).length && "locked parts, restored only with the passphrase (" + lockedIn(m).map(k => LOCK_NAME[k]).join(", ") + ")", m.settings && "settings"].filter(Boolean);
-  if (!parts.length) return winDialog("That backup is empty.", [["OK", true]]);
+  if (!parts.length) return bkDialog({ narrow: 1, icon: "warn", title: "Empty backup", lead: "That backup is empty.", buttons: [["OK", true]] });
   const bkRows = []; // what is inside, one card per kind of thing
   const nW = (n, w) => n + " " + w + (n === 1 ? "" : "s"), lkd = GUEST ? [] : lockedIn(m);
   if (m.apps) bkRows.push({ icon: "apps", title: "Apps", text: nW(m.apps.length, "app") + (acAll.length ? ", " + acAll.length + " with saved code (they work offline)" : "") });
@@ -4524,7 +4595,7 @@ async function doImport(file) {
   if (m.site) { const sb = (Array.isArray(m.site.dbList) ? m.site.dbList : []).reduce((t, x) => t + (x && +x.bytes > 0 ? +x.bytes : 0), 0), si = (m.site.keys || 0) + (m.site.app || 0); bkRows.push({ icon: "db", title: "Saved data from other pages", text: [si && nW(si, "saved item"), m.site.dbs && nW(m.site.dbs, "database") + (sb ? " (" + dbSizeText(sb) + ")" : "")].filter(Boolean).join(", ") || "Nothing to restore", chip: m.site.dbs ? "You choose which" : "" }); }
   for (const L of ck) bkRows.push({ icon: "music", title: "Downloaded " + L.c.what, text: nW(L.items.length, "item") + " from " + L.c.app + (L.files.size ? ", with the files" : ", downloaded again on import") });
   if (m.secure && !GUEST) bkRows.push({ icon: "key", title: "Passwords and sign-ins", text: [m.secure.pw !== 0 && (m.secure.git ? "saved passwords and GitHub token" : "saved passwords"), +m.secure.dbs > 0 && nW(+m.secure.dbs, "sign-in database") + " from other pages"].filter(Boolean).join(", ") || "Encrypted", chip: "Encrypted", lock: 1 });
-  for (const k of lkd) bkRows.push({ icon: { apps: "apps", langs: "lang", pos: "layout", startmenu: "layout", settings: "gear" }[k], title: ({ apps: "Apps", langs: "Languages and Git settings", pos: "Desktop positions", startmenu: "Start menu and taskbar pins", settings: "Settings" })[k], text: "Opens only with the passphrase", chip: "Locked", lock: 1 });
+  for (const k of lkd) bkRows.push({ icon: { apps: "apps", langs: "lang", pos: "layout", startmenu: "layout" }[k] || "gear", title: ({ apps: "Apps", langs: "Languages and Git settings", pos: "Desktop positions", startmenu: "Start menu and taskbar pins", settings: "Settings" })[k] || LOCK_NAME[k].charAt(0).toUpperCase() + LOCK_NAME[k].slice(1), text: "Opens only with the passphrase", chip: "Locked", lock: 1 });
   const when = Number.isFinite(m.date) ? new Date(m.date).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
   const mode = await bkDialog({
     icon: "down", title: "Import a backup", sub: [file.name, when && "made " + when, file.size ? dbSizeText(file.size) : ""].filter(Boolean).join(" · "),
@@ -4537,8 +4608,8 @@ async function doImport(file) {
   const isRep = mode === "r";
   if (isRep) {
     if (hasPw() && !GUEST && !await askPw("Enter your password to replace your data", { cancel: true })) return;
-    if (await winDialog("Replace overwrites your current files, folders, apps, icon positions and settings that are in this backup. This can't be undone.\n\nContinue?", [["Continue", "y", "danger"], ["Cancel", false]]) !== "y") return;
-    if (await winDialog("Last check: are you sure you want to replace your data?", [["Yes, replace", "y", "danger"], ["Cancel", false]]) !== "y") return;
+    if (await bkDialog({ narrow: 1, icon: "down", title: "Replace your data?", lead: "Replace overwrites your current files, folders, apps, icon positions and settings that are in this backup.", warn: "This can't be undone.", buttons: [["Continue", "y", "danger"], ["Cancel", false]] }) !== "y") return;
+    if (await bkDialog({ narrow: 1, icon: "lock", title: "Last check", lead: "Are you sure you want to replace your data?", buttons: [["Yes, replace", "y", "danger"], ["Cancel", false]] }) !== "y") return;
   }
   const nWd = (n, w) => n + " " + w + (n === 1 ? "" : "s");
   let secure = null; // the decrypted passwords/logins, only when the person says yes and knows the passphrase
@@ -4546,11 +4617,11 @@ async function doImport(file) {
     const sb = ents.find(e => e.name === "secure.bin");
     if (sb && await bkDialog({ icon: "key", title: "Restore the encrypted parts?", sub: "You need the passphrase you chose when you exported.", rows: [m.secure.pw !== 0 && { icon: "key", title: "Saved passwords and logins", text: "Your lock passwords and tokens", chip: "Encrypted", lock: 1 }, +m.secure.dbs > 0 && { icon: "db", title: "Sign-ins from other pages", text: nWd(+m.secure.dbs, "database"), chip: "Encrypted", lock: 1 }, lockedIn(m).length && { icon: "lock", title: "Locked parts", text: lockedIn(m).map(k => LOCK_NAME[k]).join(", "), chip: "Locked", lock: 1 }].filter(Boolean), buttons: [["Restore them", "y"], ["Skip them", false]] }) === "y") {
       const data = await sb.data();
-      const ok = await askPw("Enter the backup's passphrase", { cancel: true, check: async v => { try { secure = JSON.parse(await decryptSecure(m.secure, data, v)); return { ok: true }; } catch { return { msg: "Wrong passphrase, or the file was changed." }; } } });
+      const ok = await askPw("Enter the backup's passphrase", { cancel: true, sub: "The one you chose when you exported this backup.", check: async v => { try { secure = JSON.parse(await decryptSecure(m.secure, data, v)); return { ok: true }; } catch { return { msg: "Wrong passphrase, or the file was changed." }; } } });
       if (!ok) secure = null;
     }
     if (secure) { // the locked parts join the manifest, and the sign-in databases join the saved databases of the zip
-      Object.assign(m, lockPick(secure.mx)); lg = langBackupRead(m);
+      { const lp = lockPick(secure.mx); if (lp.settings && m.settings && typeof m.settings === "object" && !Array.isArray(m.settings)) lp.settings = { ...m.settings, ...lp.settings }; Object.assign(m, lp); } lg = langBackupRead(m); // (a locked group of settings joins the plain ones)
       const ld = Array.isArray(secure.dbs) ? secure.dbs.slice(0, 20).filter(d => d && typeof d.name === "string" && d.name.length <= 200 && typeof d.text === "string" && d.text.length <= 25e6) : [];
       if (ld.length) {
         if (!m.site || typeof m.site !== "object") m.site = { keys: 0, dbs: 0, app: 0, dbList: [] };
@@ -4592,7 +4663,7 @@ async function doImport(file) {
       prog = false;
       pend = pend.filter(f => {
         if (f.parent && !(f.parent in fmap)) return true;
-        const par = f.parent ? fmap[f.parent] : null, dup = fo.find(x => x.id === f.id || (x.name === f.name && (x.parent || null) === par));
+        const par = f.parent ? fmap[f.parent] : null, dup = fo.find(x => x.id === f.id || (x.name === f.name && (x.parent || null) === par && !!x.home === !!f.home)); // a Downloads / Documents of the backup only joins the same kind of folder here, never a plain Desktop folder with that name
         if (dup) fmap[f.id] = dup.id; else { fmap[f.id] = f.id; fo.push({ ...f, parent: par }); }
         prog = true; return false;
       });
@@ -4650,7 +4721,7 @@ async function doImport(file) {
   } finally { closeXP(); }
   notify(P.ended ? "Import ended early" : "Import finished", parts.join(", ") + (notes.length ? ". " + notes.join(" ") : ""));
   if (appsBack.length && navigator.onLine) checkApps(appsBack.map(a => ({ app: a, m: metaAll()[a.name] }))).then(r => { if (r.changed.length) notify("Newer app versions", r.changed.map(x => x.app.name).join(", ") + (r.changed.length === 1 ? " has" : " have") + " a newer version than your saved copy. Click here to open Updates.", () => openApp(UPDATES)); }).catch(() => { /* no answer: the Updates app checks again when it opens */ }); // restored apps may be older than what apps.json offers now
-  if (await winDialog("Import finished. Restart VUS-OS now so everything takes effect (lock screen, windows, update settings)?\n\nThis keeps the page open.", [["Restart now", "y"], ["Later", false]]) === "y") softRestart();
+  if (await bkDialog({ narrow: 1, icon: "backup", title: "Import finished", lead: "Restart VUS-OS now so everything takes effect (lock screen, windows, update settings)?\nThis keeps the page open.", buttons: [["Restart now", "y"], ["Later", false]] }) === "y") softRestart();
 }
 
 // ===================== RECYCLE BIN =====================
