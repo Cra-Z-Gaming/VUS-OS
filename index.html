@@ -410,7 +410,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.13.2026 3:42 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.15.2026 4:57 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -994,7 +994,24 @@ function remindUpdates() { // when auto update is off: remind once a week (count
   if (!ref) { save("lastRemind", Date.now()); return; } // start the weekly clock
   if (Date.now() - ref >= 7 * 864e5) { save("lastRemind", Date.now()); notify("Time to update your apps", "Auto update is off. Click here to check for updates.", () => openApp(UPDATES)); }
 }
-setInterval(() => { autoUpdate(false, true); remindUpdates(); }, 3600000); // for tabs that stay open for days
+let bkWait = 0;
+function bkLastText() { // the line under Settings > Storage & backup > Backup
+  const t = +LS("lastBackup", 0); if (!t) return "No backup has been made from this browser yet.";
+  const d = Math.floor((Date.now() - t) / 864e5);
+  return "Last backup: " + new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) + " (" + (d < 1 ? "today" : d === 1 ? "yesterday" : d + " days ago") + ")";
+}
+function remindBackup() { // a small reminder when the last backup is older than the chosen number of days (Settings > Storage & backup). At most once every 3 days, never in Guest, and not while the lock screen is up
+  if (GUEST) return;
+  const days = +getSettings().bkRemind; if (!(days > 0)) return;
+  const now = Date.now(); let since = +LS("bkSince", 0); if (!since) { since = now; save("bkSince", since); } // the clock starts the first time this version runs, so nobody is nagged on the first day
+  const last = +LS("lastBackup", 0), ref = Math.max(last, since);
+  if (now - ref < days * 864e5 || now - +LS("bkNag", 0) < 3 * 864e5) return;
+  if ($(".lock.full")) { if (!bkWait) bkWait = setTimeout(() => { bkWait = 0; remindBackup(); }, 5000); return; } // try again once the lock screen is gone
+  save("bkNag", now);
+  const n = Math.floor((now - last) / 864e5); // (days since the REAL last backup; the count above may start at the first run instead)
+  notify("Time for a backup?", (last ? "Your last backup was " + n + " day" + (n === 1 ? "" : "s") + " ago." : "You haven't made a backup yet.") + " Click here to open Settings > Storage & backup.", () => openSettings("storage"));
+}
+setInterval(() => { autoUpdate(false, true); remindUpdates(); remindBackup(); }, 3600000); // for tabs that stay open for days
 
 // The latest OS version is read straight from the OS_VERSION line of index.html on GitHub.
 let osLatest = null;
@@ -2111,25 +2128,26 @@ async function vmImportDialog(file, current) { // shows what is in the file and 
     + "\n\nOnly import OS files you trust. They are only text and only run inside the VM, which can't see your real files, but an imported OS can still open new tabs, make network requests and draw a fake login screen, so never type your real password in the VM (the red bar above it is there to remind you).";
   return (await winDialog(msg, [["Import", true, "danger"], ["Cancel", false]], "Import OS file")) ? r.files : null; // "danger" so Enter lands on Cancel
 }
-function vmExportNow() { // downloads the saved VM edits as an OS file
-  const ov = LS("vmOverlay", {});
+function vmExportNow(ov) { // downloads the VM's edits (the ones in its window right now) as an OS file
   if (!Object.keys(cleanOverlay(ov)).length) return winAlert("There are no VM edits to export yet: the VM is the same as the default OS.");
   dlBlob("vus-os-" + new Date().toLocaleDateString("sv-SE") + ".json", new Blob([vmExport(ov)], { type: "application/json" }));
 }
 // ----- Virtual Machine, step 2c: the manager window (real OS side) and the red VM badge (inside the VM) -----
 const vmBanner = () => '<div class="vmw" role="note" title="A copy of the OS can draw a fake login screen. Only type your password into the real VUS-OS." style="display:none;flex:none;padding:5px 10px;background:#d92d20;color:#fff;font:700 12px/1.4 sans-serif;letter-spacing:.3px;text-align:center">Virtual Machine: never type your real password here</div>'; // drawn by the real OS OUTSIDE the VM frame, so an OS running inside can't hide or change it
-const VMAPP = { builtin: 1, single: 1, name: "Virtual Machine", icon: "svg:vm", color: "blue", w: 780, h: 540, open(root) {
+const VMAPP = { builtin: 1, single: 1, name: "Virtual Machine", icon: "svg:vm", color: "blue", w: 780, h: 540, open(root, os) {
   if (window.__VM) { root.innerHTML = '<div style="padding:20px">You are already inside a virtual machine. Open this app in the real VUS-OS.</div>'; return; }
-  root.innerHTML = '<div style="display:flex;flex-direction:column;height:100%"><div style="display:flex;gap:8px;align-items:center;padding:8px 10px;flex-wrap:wrap"><button data-a="start">Start</button><button data-a="restart">Restart</button><button data-a="stop">Stop</button><button data-a="full">Full screen</button><button data-a="reset">Reset to default</button><button data-a="export">Export OS</button><button data-a="import">Import OS</button><span class="vms" style="color:var(--mute);font-size:12px">Stopped</span></div><div class="vmf" style="flex:1;min-height:0;display:flex;flex-direction:column;background:#000">' + vmBanner() + '<div class="vmb" style="flex:1;position:relative;background:#000;min-height:0"><div class="vmn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#aaa;font-size:13px">A copy of VUS-OS runs here in a sandbox with its own empty storage.<br>Nothing you do inside it can change your real files. Press Start.</div></div></div></div>';
+  root.innerHTML = '<div style="display:flex;flex-direction:column;height:100%"><div style="display:flex;gap:8px;align-items:center;padding:8px 10px;flex-wrap:wrap"><button data-a="start">Start</button><button data-a="restart">Restart</button><button data-a="stop">Stop</button><button data-a="full">Full screen</button><button data-a="reset">Reset to default</button><button data-a="export">Export OS</button><button data-a="import">Import OS</button><span class="vms" style="color:var(--mute);font-size:12px">Stopped</span></div><div class="vmf" style="flex:1;min-height:0;display:flex;flex-direction:column;background:#000">' + vmBanner() + '<div class="vmb" style="flex:1;position:relative;background:#000;min-height:0"><div class="vmn" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#aaa;font-size:13px">A copy of VUS-OS runs here in a sandbox with its own empty storage.<br>Nothing you do inside it can change your real files. Press Start.<br><br>A VM forgets everything when you stop it or close this window. Export OS saves your edits to a file.</div></div></div></div>';
   const q = s => root.querySelector(s), box = q(".vmb"), st = q(".vms"), note = q(".vmn"), ban = q(".vmw"), full = q(".vmf");
-  let frame = null, url = null, busy = false, token = 0, wait = 0;
-  const say = t => { st.textContent = t; };
-  const stop = () => { token++; clearTimeout(wait); if (frame) { frame.remove(); frame = null; } if (url) { URL.revokeObjectURL(url); url = null; } note.style.display = "flex"; ban.style.display = "none"; say("Stopped"); };
+  let frame = null, url = null, busy = false, token = 0, wait = 0, edits = {}; // edits = the system files changed inside this VM. They live in this window only, never in your browser's storage: stopping the VM or closing the window forgets them, a restart keeps them, and only Export OS saves them to a file
+  const nEdits = () => Object.keys(cleanOverlay(edits)).length;
+  const say = t => { st.textContent = t; os.setTitle((nEdits() ? "*" : "") + "Virtual Machine"); }; // a leading * on the title = unsaved work (Close all, Restart, Update and closing the tab all ask first, like for Notes)
+  const stop = forget => { token++; clearTimeout(wait); if (frame) { frame.remove(); frame = null; } if (url) { URL.revokeObjectURL(url); url = null; } note.style.display = "flex"; ban.style.display = "none"; if (forget === true) edits = {}; say("Stopped"); }; // forget = a real Stop or the window closing (start() calls stop() first and keeps the edits)
+  const stopAsk = async () => { const n = nEdits(); if (n && !await winDialog("Stop the VM? It forgets its " + n + " edited file" + (n === 1 ? "" : "s") + " unless you use Export OS first.", [["Stop and forget", true, "danger"], ["Cancel", false]])) return; /* ("danger": Enter lands on Cancel) */ stop(true); };
   const start = async () => {
     if (busy) return;
     stop(); busy = true; const my = token; say("Downloading the OS...");
     try {
-      const u = await vmBuild(LS("vmOverlay", {}));
+      const u = await vmBuild(edits);
       if (my !== token) { URL.revokeObjectURL(u); return; } // stopped while downloading
       url = u; frame = document.createElement("iframe");
       frame.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals"); // no allow-same-origin: the VM can't reach the real storage or page. Popups (external apps and links) and alert/confirm are allowed because apps need them; a popup opens as a normal tab
@@ -2141,7 +2159,7 @@ const VMAPP = { builtin: 1, single: 1, name: "Virtual Machine", icon: "svg:vm", 
   const onMsg = e => { // the sandbox has an opaque origin, so the sender is checked by window, not by origin
     if (!frame || e.source !== frame.contentWindow || !e.data) return;
     if (e.data.vus === "vm-ready") { clearTimeout(wait); say("Running"); }
-    else if (e.data.vus === "vm-overlay") { try { save("vmOverlay", cleanOverlay(e.data.overlay)); } catch { say("Couldn't keep your VM edits (storage is full)."); } } // edits survive closing the tab; only text, checked again here
+    else if (e.data.vus === "vm-overlay") { edits = cleanOverlay(e.data.overlay); const n = nEdits(); say("Running" + (n ? " · " + n + " edited file" + (n === 1 ? "" : "s") + " (forgotten when you stop; Export OS keeps them)" : "")); } // the edits stay in this window only: closing or stopping forgets them. Only text, checked again here
     else if (e.data.vus === "vm-restart") start();
   };
   window.addEventListener("message", onMsg);
@@ -2149,19 +2167,74 @@ const VMAPP = { builtin: 1, single: 1, name: "Virtual Machine", icon: "svg:vm", 
     const i = document.createElement("input"); i.type = "file"; i.accept = ".json,application/json";
     i.onchange = async () => {
       const f = i.files[0]; if (!f) return;
-      const ov = await vmImportDialog(f, LS("vmOverlay", {})); if (!ov) return;
-      try { save("vmOverlay", ov); } catch { say("Couldn't keep the imported files (storage is full)."); return; }
+      const ov = await vmImportDialog(f, edits); if (!ov) return;
+      edits = ov; // kept in this window only
       if (frame) start(); else say("Imported " + Object.keys(ov).length + " file(s). Press Start.");
     };
     i.click();
   };
-  root.onclick = e => { const b = e.target.closest("button[data-a]"); if (!b) return; const a = b.dataset.a; if (a === "start" || a === "restart") start(); else if (a === "stop") stop(); else if (a === "reset") winConfirm("Throw away all edits made in the VM and go back to the default OS?", "Reset").then(ok => { if (!ok) return; save("vmOverlay", {}); if (frame) start(); else say("Edits cleared."); }); else if (a === "export") vmExportNow(); else if (a === "import") pickOs(); else if (a === "full" && frame && full.requestFullscreen) full.requestFullscreen().catch(() => {}); };
-  const iv = setInterval(() => { if (!root.isConnected) { clearInterval(iv); window.removeEventListener("message", onMsg); stop(); } }, 1500); // closing the window shuts the VM down
+  root.onclick = e => { const b = e.target.closest("button[data-a]"); if (!b) return; const a = b.dataset.a; if (a === "start" || a === "restart") start(); else if (a === "stop") stopAsk(); else if (a === "reset") winDialog("Throw away all edits made in the VM and go back to the default OS?", [["Reset", true, "danger"], ["Cancel", false]]).then(ok => { if (!ok) return; edits = {}; if (frame) start(); else say("Edits cleared."); }); else if (a === "export") vmExportNow(edits); else if (a === "import") pickOs(); else if (a === "full" && frame && full.requestFullscreen) full.requestFullscreen().catch(() => {}); };
+  let closing = false;
+  os.guard(() => { // closing the window with edited files asks first: the VM forgets them unless you export
+    const n = nEdits(); if (!n) return true;
+    if (!closing) {
+      closing = true;
+      winDialog("Close the VM window? It forgets its " + n + " edited file" + (n === 1 ? "" : "s") + " unless you use Export OS first.", [["Close and forget", true, "danger"], ["Cancel", false]]).then(ok => { closing = false; if (ok) os.close(true); });
+    }
+    return false;
+  });
+  const iv = setInterval(() => { if (!root.isConnected) { clearInterval(iv); window.removeEventListener("message", onMsg); stop(true); } }, 1500); // closing the window shuts the VM down and forgets its edits
+  const old = cleanOverlay(LS("vmOverlay", {})), oldN = Object.keys(old).length; // an earlier version kept VM edits in this browser: they are never removed without asking
+  if (oldN) { edits = old; say(st.textContent); (async () => {
+    const drop = () => { try { localStorage.removeItem(NS + "_vmOverlay"); } catch { /* nothing to remove */ } };
+    for (;;) {
+      const c = await bkDialog({ narrow: 1, icon: "backup", title: "Old VM edits found", lead: "An earlier version kept " + oldN + " edited system file" + (oldN === 1 ? "" : "s") + " of the VM in this browser. A VM now forgets everything when it stops or its window closes, and Export OS is the only way to keep edits. They are loaded into this VM for now.", buttons: [["Save to a file", "save"], ["Remove them", "rm", "danger"], ["Not now", false]] }); // (Esc = Not now)
+      if (c === "save") { vmExportNow(old); if (await winDialog("Saved to a file. Remove the old copy that is still kept in this browser?", [["Remove", true, "danger"], ["Cancel", false]])) drop(); return; }
+      if (c === "rm") { if (await winDialog("Remove the " + oldN + " edited file" + (oldN === 1 ? "" : "s") + " kept in this browser? This can't be undone.", [["Remove", true, "danger"], ["Cancel", false]])) { drop(); edits = {}; say(st.textContent); return; } continue; }
+      return; // Not now: they stay until you decide
+    }
+  })(); }
 } };
+// ----- Program saves inside a VM. A page run in a VM is sandboxed, so the browser gives it no storage at all (every use throws). It gets one in memory instead (siteShim), and what it keeps lives in VMSTORE, in the VM's memory only: closing the VM forgets it. "Export saves" in the .vexe VM window is the only way to keep it (a file), and "Import saves" puts such a file back in -----
+const VMSTORE = { l: new Map(), s: new Map() }; // l = localStorage and s = sessionStorage of the programs in this VM (only used inside a VM)
+const VM_SAVE_LIMITS = { keys: 5000, key: 500, one: 5e6, all: 8e6 }, VEXE_SAVES = "vus-vexe-saves"; // most keys, longest key, biggest value and total size (in letters) of the saves
+function vmSavesClean(o) { // text keys and text values only, inside the limits (the data comes from a page or a file nobody trusts). In: an object or a list of [key, value]. Out: an object without a prototype
+  const out = Object.create(null); let n = 0, total = 0;
+  const ent = Array.isArray(o) ? o.filter(x => Array.isArray(x) && x.length === 2) : o && typeof o === "object" ? Object.keys(o).map(k => [k, o[k]]) : [];
+  for (const [k, v] of ent) {
+    if (typeof k !== "string" || typeof v !== "string" || !k || k.length > VM_SAVE_LIMITS.key || v.length > VM_SAVE_LIMITS.one) continue;
+    const had = k in out; if ((!had && n >= VM_SAVE_LIMITS.keys) || total + v.length - (had ? out[k].length : 0) > VM_SAVE_LIMITS.all) continue;
+    total += v.length - (had ? out[k].length : 0); if (!had) n++; out[k] = v;
+  }
+  return out;
+}
+function vmStoreSet(d) { // a program in the VM changed its localStorage / sessionStorage (a message from its page): keep it in memory, checked again
+  if (!window.__VM || !d) return;
+  const m = d.kind === "l" ? VMSTORE.l : d.kind === "s" ? VMSTORE.s : null; if (!m) return;
+  if (d.op === "clear") { m.clear(); return; }
+  if (typeof d.k !== "string" || !d.k || d.k.length > VM_SAVE_LIMITS.key) return;
+  if (d.op === "del") m.delete(d.k);
+  else if (d.op === "set" && typeof d.v === "string" && d.v.length <= VM_SAVE_LIMITS.one && (m.has(d.k) || m.size < VM_SAVE_LIMITS.keys)) m.set(d.k, d.v);
+}
+function vmSavesPut(o) { if (!window.__VM) return; const s = vmSavesClean(o); for (const k of Object.keys(s)) VMSTORE.l.set(k, s[k]); } // Import saves: put the saved items in before the program starts
+function vmSavesCheck(text) { // reads a saves file ({ format: "vus-vexe-saves", version: 1, program, saved, saves: { key: "text" } }). Returns { saves, count, skipped, program } or { error }. Nothing is run or kept here
+  if (typeof text !== "string" || text.length > 12e6) return { error: "That file is too big to be a saves file." };
+  let d; try { d = JSON.parse(text); } catch { return { error: "That isn't a saves file (it isn't valid JSON)." }; }
+  if (!d || typeof d !== "object" || Array.isArray(d) || d.format !== VEXE_SAVES) return { error: "That isn't a saves file made by Export saves." };
+  if (d.version !== 1) return { error: "That saves file is from a different version of VUS-OS, so it can't be imported." };
+  if (!d.saves || typeof d.saves !== "object" || Array.isArray(d.saves)) return { error: "That saves file has no saves in it." };
+  const saves = vmSavesClean(d.saves), count = Object.keys(saves).length;
+  return { saves, count, skipped: Object.keys(d.saves).length - count, program: typeof d.program === "string" ? d.program.slice(0, 80) : "" };
+}
+const vexeSavesFile = name => (String(name || "program").replace(/[^\p{L}\p{N} ._-]/gu, "-").slice(0, 60).trim() || "program") + " saves " + new Date().toLocaleDateString("sv-SE") + ".json";
 if (window.__VM) { // inside the VM: a red badge in the taskbar so nobody mixes it up with the real OS, and tell the manager window we are up
   const vs = document.createElement("style"); vs.textContent = ".vmbadge{align-self:center;margin:6px 8px;padding:3px 10px;border-radius:4px;background:#d92d20;color:#fff;font:700 12px/1.4 sans-serif;letter-spacing:.5px;white-space:nowrap;flex:none}"; document.head.appendChild(vs);
   const vb = document.createElement("div"); vb.className = "vmbadge"; vb.textContent = "VM"; vb.title = "This is a virtual machine. Nothing here touches your real VUS-OS.";
   $("#taskbar").insertBefore(vb, $("#tray"));
+  window.addEventListener("message", e => { // the real OS window asks what the programs in this VM saved (Export saves in the .vexe VM window); the answer is a plain list of [key, text]
+    const d = e.data; if (e.source !== parent || !d || d.vus !== "vm-saves-get" || typeof d.id !== "string") return;
+    try { parent.postMessage({ vus: "vm-saves", id: d.id, saves: [...VMSTORE.l] }, "*"); } catch { /* the window is gone */ }
+  });
   try { parent.postMessage({ vus: "vm-ready" }, "*"); } catch {}
 }
 function openTerminalAt(dir) { // right-click > Open in Terminal (desktop, Explorer empty space, folder icons): the Terminal starts in that folder (dir null = Desktop)
@@ -2292,6 +2365,23 @@ function relDir(dir, root) { // path of a folder from the website's folder: "" o
 }
 function siteShim(cfg) { // this function runs INSIDE the shown page (it is turned into text and put in front of the page): it lets the page's own code reach the files next to it
   var M = cfg.map, P = cfg.pages, D = cfg.dir, TOP = cfg.top;
+  if (cfg.store) { // inside a virtual machine this page is sandboxed, so the browser gives it no storage (every use throws). It gets one in memory instead; each change is also sent to the OS around the page (vusSite store), which keeps what a program saved for Export saves. Nothing is written anywhere else
+    var mk = function (kind) {
+      var m = new Map(cfg.store[kind]), post = function (op, k, v) { try { parent.postMessage({ vusSite: "store", kind: kind, op: op, k: k, v: v }, "*"); } catch (e) { } };
+      var api = { getItem: function (k) { k = String(k); return m.has(k) ? m.get(k) : null; }, setItem: function (k, v) { k = String(k); v = String(v); m.set(k, v); post("set", k, v); }, removeItem: function (k) { k = String(k); m.delete(k); post("del", k); }, clear: function () { m.clear(); post("clear"); }, key: function (i) { var a = Array.from(m.keys()); return i >= 0 && i < a.length ? a[i] : null; } };
+      return new Proxy({}, {
+        get: function (t, p) { return p === "length" ? m.size : typeof p === "string" && Object.prototype.hasOwnProperty.call(api, p) ? api[p] : typeof p === "string" && m.has(p) ? m.get(p) : undefined; },
+        set: function (t, p, v) { if (typeof p === "string") api.setItem(p, v); return true; },
+        deleteProperty: function (t, p) { if (typeof p === "string") api.removeItem(p); return true; },
+        has: function (t, p) { return m.has(p); },
+        ownKeys: function () { return Array.from(m.keys()); },
+        getOwnPropertyDescriptor: function (t, p) { return m.has(p) ? { value: m.get(p), writable: true, enumerable: true, configurable: true } : undefined; }
+      });
+    };
+    ["localStorage", "sessionStorage"].forEach(function (n, i) { try { Object.defineProperty(window, n, { value: mk(i ? "s" : "l"), configurable: true, writable: true }); } catch (e) { } });
+    try { var ck = new Map(); Object.defineProperty(document, "cookie", { get: function () { return Array.from(ck).map(function (e) { return e[0] + "=" + e[1]; }).join("; "); }, set: function (v) { var p = String(v).split(";")[0], i = p.indexOf("="); if (i > 0) ck.set(p.slice(0, i).trim(), p.slice(i + 1).trim()); }, configurable: true }); } catch (e) { }
+    ["pushState", "replaceState"].forEach(function (n) { try { var o = history[n]; history[n] = function () { try { return o.apply(history, arguments); } catch (e) { } }; } catch (e) { } });
+  }
   var local = function (r) { return !!r && !/^\s*(?:[a-z][a-z0-9+.\-]*:|\/\/|#)/i.test(r); };
   var look = function (ref) {
     var r = String(ref).trim(), h = (r.match(/#.*$/) || [""])[0]; r = r.replace(/[?#].*$/, "");
@@ -2342,7 +2432,7 @@ async function siteBuild(meta, b0, rootDir) { // the website around one html fil
   let P = null; // a progress panel, only for a big .vexe
   try {
     const { files, pages } = siteList(ctx.root);
-    if (!files.length && Object.keys(pages).length < 2 && !folders().some(x => sameDir(x, ctx.root))) return null;
+    if (!files.length && Object.keys(pages).length < 2 && !folders().some(x => sameDir(x, ctx.root)) && !window.__VM) return null; // (inside a VM even a lone page is built, because it needs the storage helper)
     const sm = {}, pg = {};
     const big = [], skipped = [];
     if (isVx(ctx.root) && (files.length > 30 || files.reduce((t, x) => t + (x.m.vsize || 0), 0) > 20e6)) P = makeExportPanel("Loading " + ((folders().find(x => x.id === ctx.root) || {}).name || "program"), true, { skip: "Skip this file", end: false, hint: "You can Pause, Skip this file, or Cancel.", paused: "Paused. Nothing more is loaded until you press Resume." });
@@ -2366,7 +2456,7 @@ async function siteBuild(meta, b0, rootDir) { // the website around one html fil
     if (skipped.length) notify("Skipped", skipped.length + " file" + (skipped.length === 1 ? " was" : "s were") + " skipped while loading, so the page may miss " + (skipped.length === 1 ? "it" : "them") + ": " + skipped.slice(0, 3).join(", ") + (skipped.length > 3 ? "..." : "") + ".");
     if (big.length) notify("Left out", big.length + " file" + (big.length === 1 ? " is" : "s are") + " too big (over " + (OPAQUE_ORIGIN ? "30 MB when VUS-OS is opened from a file; open it from a web address to lift that" : "300 MB") + ") and " + (big.length === 1 ? "was" : "were") + " not loaded: " + big.slice(0, 3).join(", ") + (big.length > 3 ? "..." : "") + ".");
     for (const k in pages) pg[k] = 1;
-    const out = await htmlBundle(await blobText(b0), meta.parent || null, ctx, { map: sm, pages: pg, dir: relDir(meta.parent || null, ctx.root) || "", top: true });
+    const out = await htmlBundle(await blobText(b0), meta.parent || null, ctx, { map: sm, pages: pg, dir: relDir(meta.parent || null, ctx.root) || "", top: true, store: window.__VM ? { l: [...VMSTORE.l], s: [...VMSTORE.s] } : null }); // (store: inside a VM the page gets the saves made so far, see siteShim)
     const url = URL.createObjectURL(new Blob([out], { type: "text/html;charset=utf-8" })); ctx.urls.push(url);
     return { url, ctx, pages, free };
   } catch (e) { free(); if (e && e.vxCancel) throw e; console.error(e); return null; }
@@ -2505,7 +2595,9 @@ async function viewer(root, os, f) {
   const frame = root.querySelector("iframe");
   if (site && frame) { // a link to another page of the site: the page asks (vusSite nav), the OS builds that page the same way and shows it
     const onMsg = async e => {
-      const d = e.data; if (!d || d.vusSite !== "nav" || e.source !== frame.contentWindow) return;
+      const d = e.data; if (!d || e.source !== frame.contentWindow) return;
+      if (d.vusSite === "store") { vmStoreSet(d); return; } // inside a VM: the program saved something (kept in memory, see "Program saves inside a VM")
+      if (d.vusSite !== "nav") return;
       const id = site.pages[String(d.key)], meta = id && fmeta().find(x => x.id === id), b = meta && await dbGet(meta.id, "files"); if (!b) return;
       const next = await siteBuild(meta, b, site.ctx.root).catch(() => null); if (!next) return;
       site = next; sites.push(next); curF = meta; shown = next.url; frame.src = next.url + (String(d.hash || "").startsWith("#") ? d.hash : ""); os.setTitle(f.title || meta.name);
@@ -2865,19 +2957,53 @@ async function vexeVmRun(P) { // this function is copied as TEXT into the VM pag
     const list = P.files.map(f => { const t = atob(f.d), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return { path: f.p, blob: new Blob([u], { type: mimeOf(f.p) }) }; });
     const err = await putFiles(list, root); if (err) throw new Error(err);
     const meta = resolveSibling(root, P.entry, root); if (!meta) throw new Error("start page not found");
+    if (P.saves && typeof vmSavesPut === "function") vmSavesPut(P.saves); // saves from "Import saves" go in before the program starts
     openApp(fileApp({ ...meta, title: P.name }));
   } catch (e) { try { winAlert("Couldn't run the .vexe in the VM: " + (e && e.message || e)); } catch { /* nothing more to do */ } }
 }
-const vexeVmApp = P => ({ builtin: 1, name: P.name + " (VM)", icon: "svg:vm", color: "blue", w: 780, h: 540, open(root) { // its own VM window (the Virtual Machine app stays separate and keeps its own edits)
-  root.innerHTML = '<div style="display:flex;flex-direction:column;height:100%;background:#000">' + vmBanner() + '<div class="vmx" style="position:relative;flex:1;min-height:0;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px">Starting the VM...</div></div>';
-  const box = root.querySelector(".vmx"), ban = root.querySelector(".vmw"); let frame = null, url = null, dead = false;
-  const tail = "<script>window.__VEXE=" + JSON.stringify(P).replace(/</g, "\\u003c") + ";(" + vexeVmRun.toString() + ")(window.__VEXE);<\/script>";
-  vmBuild({}, tail).then(u => {
-    if (dead) { URL.revokeObjectURL(u); return; }
-    url = u; frame = document.createElement("iframe");
-    frame.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals"); // no allow-same-origin, exactly like the Virtual Machine app
-    frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:#000"; frame.src = u; box.textContent = ""; box.appendChild(frame); ban.style.display = "block";
-  }).catch(e => { box.textContent = "Couldn't start the VM: " + (e && e.message || e); });
+const vexeVmApp = P => ({ builtin: 1, name: P.name + " (VM)", icon: "svg:vm", color: "blue", w: 780, h: 540, open(root) { // its own VM window (the Virtual Machine app is separate). Nothing a program does in it is kept: closing the window forgets everything, and only Export saves (a file) keeps the program's saves
+  root.innerHTML = '<div style="display:flex;flex-direction:column;height:100%;background:#000"><div class="vmt" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 10px;background:var(--el,#222);color:var(--fg,#fff)"><button data-a="sexp">Export saves</button><button data-a="simp">Import saves</button><span style="color:var(--mute,#aaa);font-size:12px">The VM forgets everything when you close this window. Export saves keeps what the program saved in a file.</span></div>' + vmBanner() + '<div class="vmx" style="position:relative;flex:1;min-height:0;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px">Starting the VM...</div></div>';
+  const box = root.querySelector(".vmx"), ban = root.querySelector(".vmw"); let cur = P, frame = null, url = null, dead = false, gen = 0;
+  const boot = P2 => { // starts the VM, or starts it again with the saves of Import saves
+    cur = P2; const my = ++gen;
+    if (frame) { frame.remove(); frame = null; } if (url) { URL.revokeObjectURL(url); url = null; } ban.style.display = "none"; box.textContent = "Starting the VM...";
+    const tail = "<script>window.__VEXE=" + JSON.stringify(P2).replace(/</g, "\\u003c") + ";(" + vexeVmRun.toString() + ")(window.__VEXE);<\/script>";
+    vmBuild({}, tail).then(u => {
+      if (dead || my !== gen) { URL.revokeObjectURL(u); return; }
+      url = u; frame = document.createElement("iframe");
+      frame.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-modals"); // no allow-same-origin, exactly like the Virtual Machine app
+      frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:#000"; frame.src = u; box.textContent = ""; box.appendChild(frame); ban.style.display = "block";
+    }).catch(e => { if (my === gen) box.textContent = "Couldn't start the VM: " + (e && e.message || e); });
+  };
+  const askSaves = () => new Promise((res, rej) => { // asks the VM what the program saved: the VM answers with a message (checked by window, and by a one-time id); the answer is only ever written to a file
+    if (!frame || !frame.contentWindow) return rej(new Error("The VM isn't running yet."));
+    const id = Math.random().toString(36).slice(2) + Date.now().toString(36), to = setTimeout(() => { window.removeEventListener("message", on); rej(new Error("The VM didn't answer.")); }, 6000);
+    const on = e => { const d = e.data; if (!frame || e.source !== frame.contentWindow || !d || d.vus !== "vm-saves" || d.id !== id) return; clearTimeout(to); window.removeEventListener("message", on); res(d.saves); };
+    window.addEventListener("message", on); frame.contentWindow.postMessage({ vus: "vm-saves-get", id }, "*");
+  });
+  const exportSaves = async () => {
+    let raw; try { raw = await askSaves(); } catch (e) { return winAlert("Couldn't read the saves: " + (e && e.message || e)); }
+    const saves = vmSavesClean(raw), n = Object.keys(saves).length;
+    if (!n) return winAlert("This program hasn't saved anything yet.");
+    dlBlob(vexeSavesFile(cur.name), new Blob([JSON.stringify({ format: VEXE_SAVES, version: 1, program: cur.name, saved: new Date().toISOString(), saves }, null, 1)], { type: "application/json" }));
+    notify("Saves exported", n + " saved item" + (n === 1 ? " of " + cur.name + " was" : "s of " + cur.name + " were") + " downloaded. Keep that file: the VM forgets " + (n === 1 ? "it" : "them") + " when its window closes.");
+  };
+  const importSaves = () => { // choose a saves file, check it, ask, then start the VM again with those saves
+    const i = document.createElement("input"); i.type = "file"; i.accept = ".json,application/json";
+    i.onchange = async () => {
+      const f = i.files[0]; if (!f) return;
+      if (f.size > 12e6) return winAlert("That file is too big to be a saves file.");
+      let text; try { text = await f.text(); } catch { return winAlert("Couldn't read that file."); }
+      const r = vmSavesCheck(text); if (r.error) return winAlert(r.error);
+      if (!r.count) return winAlert("That saves file has nothing in it that can be imported.");
+      const other = r.program && r.program !== cur.name;
+      const ok = await bkDialog({ narrow: 1, icon: "backup", title: "Import saves?", lead: r.count + " saved item" + (r.count === 1 ? "" : "s") + (r.program ? " of \"" + r.program + "\"" : "") + (r.count === 1 ? " goes" : " go") + " into this VM, and the VM starts again with " + (r.count === 1 ? "it" : "them") + "." + (r.skipped ? " " + r.skipped + (r.skipped === 1 ? " item" : " items") + " could not be used (too big, or not text)." : ""), warn: other ? "These saves are from another program (" + r.program + "), not " + cur.name + "." : undefined, buttons: [["Import and restart", "y"], ["Cancel", false]] });
+      if (ok === "y" && !dead) boot({ ...cur, saves: r.saves });
+    };
+    i.click();
+  };
+  root.onclick = e => { const b = e.target.closest("button[data-a]"); if (!b) return; if (b.dataset.a === "sexp") exportSaves(); else if (b.dataset.a === "simp") importSaves(); };
+  boot(P);
   const iv = setInterval(() => { if (!root.isConnected) { dead = true; clearInterval(iv); if (frame) frame.remove(); if (url) URL.revokeObjectURL(url); } }, 1500); // closing the window shuts the VM down
 } });
 async function importZip(file, parent = null) {
@@ -3039,7 +3165,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
         <label>Opening speed limiter<select data-k="limiter">${opts([["off", "Off (instant)"], ["low", "Low"], ["med", "Medium"], ["high", "High"]], s.limiter)}</select></label><p>Big files and apps open one at a time behind a progress bar. Small ones still open instantly.</p>
         <h3>Biggest items</h3>${items.slice(0, bigAll ? 100 : 5).map(x => `<div class="item row"><div style="flex:1;overflow:hidden"><b>${esc(x.n)}</b><small>${fmt(x.size)}</small></div><button data-act="${x.act}" data-i="${esc(x.id)}">${x.b}</button></div>`).join("") || "<p>Nothing stored yet.</p>"}${items.length > 5 ? `<button data-act="bigtoggle">${bigAll ? "Show less" : `Show more (${Math.min(items.length, 100) - 5} more)`}</button>` : ""}
         <h3>Other data on this site</h3><p>Saves kept by games and other pages on this site are not VUS-OS files, so they are not in the list above. Press the button to measure them.</p>${siteMeas ? siteMeas.dbs.map(x => `<div class="item row"><div style="flex:1;overflow:hidden"><b>${esc(x.name)}</b><small>${x.size < 0 ? "couldn't be read right now" : fmt(x.size) + " · " + x.rows + " rows"}</small></div>${!GUEST && oldVuslDb(x.name, siteMeas.dbs.map(d => d.name)) ? `<button data-act="rmold" data-i="${esc(x.name)}">Remove old copy</button>` : ""}</div>`).join("") || "<p>No saved data from other pages.</p>" : ""}<button data-act="measure">${siteMeas ? "Measure again" : "Measure saved data from other pages"}</button> <span id="meas"></span>
-        <h3>Backup</h3><p>Save your apps, files, Start menu, settings and saves from games to one file, or restore them from one. Passwords are optional and encrypted.</p><button data-act="bkexp">Export...</button> <button data-act="bkimp">Import...</button>`;
+        <h3>Backup</h3><p>Save your apps, files, Start menu, settings and saves from games to one file, or restore them from one. Passwords are optional and encrypted.</p><button data-act="bkexp">Export...</button> <button data-act="bkimp">Import...</button><p id="lastbk">${bkLastText()}</p><label>Remind me to back up<select data-k="bkRemind" data-n="1">${opts([[0, "Never"], [7, "Every week"], [14, "Every 2 weeks"], [30, "Every month"], [60, "Every 2 months"]], s.bkRemind)}</select></label><p>A small reminder shows after VUS-OS starts when your last backup is older than this.</p>`;
     },
     system: () => {
       const s = getSettings();
@@ -3133,7 +3259,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     else if (d.act === "lkedit") lockEditor();
     else if (d.act === "dwedit") dwEdit();
     else if (d.act === "wxloc") navigator.geolocation.getCurrentPosition(p => { save("lockWxLoc", { lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) }); save("lockWx", null); notify("Weather location saved", "The weather widgets (lock screen and desktop) will use this location."); }, () => notify("Location not allowed", "Allow location for this site in Chrome to use the weather widget."));
-    else if (d.act === "bkexp") doExport().catch(err => { closeXP(); if (err && err.message === "Export cancelled") notify("Export cancelled", "No backup file was made."); else return winAlert("Export failed: " + ((err && err.message) || err)); }).finally(closeXP);
+    else if (d.act === "bkexp") doExport().catch(err => { closeXP(); if (err && err.message === "Export cancelled") notify("Export cancelled", "No backup file was made."); else return winAlert("Export failed: " + ((err && err.message) || err)); }).finally(() => { closeXP(); if (root.isConnected) draw(); }); // (draw again so "Last backup" shows the new time)
     else if (d.act === "tokshow") { const i = box.querySelector("[data-tok=in]"); if (i) i.type = i.type === "password" ? "text" : "password"; }
     else if (d.act === "toksave") { const i = box.querySelector("[data-tok=in]"), v = i ? i.value.trim() : ""; if (!gitTokOk(v)) { const m = box.querySelector(".tokmsg"); if (m) m.textContent = v ? "That doesn't look like a GitHub token (letters, digits and _ only, no spaces)." : "Paste a token first."; return; } gitTokSet(v); draw(); const m2 = box.querySelector(".tokmsg"); if (m2) m2.textContent = "Saved. The Terminal's git command uses it from now on."; }
     else if (d.act === "toktest") { const tk = gitTokGet(), m = box.querySelector(".tokmsg"); if (!tk) { if (m) m.textContent = "Save a token first."; return; } if (m) m.textContent = "Asking GitHub..."; t.disabled = true; gitTokTest(tk).then(x => { t.disabled = false; const m3 = box.querySelector(".tokmsg"); if (root.isConnected && m3) m3.textContent = x; }); }
@@ -3263,7 +3389,7 @@ const WHATSNEW = { builtin: 1, single: 1, name: "What's new", icon: "svg:info", 
   root.innerHTML = `<div class="pad"><h2>What's new</h2><p style="font-size:12px;color:var(--mute)">You have Version-${esc(OS_VERSION)}</p>` + (list.length ? list.map(e => { const t = verTime(e.v), tag = t === me ? "Installed" : t > me ? "Newer than yours" : ""; return `<div style="border-top:1px solid var(--bd);padding-top:10px"><b>Version-${esc(e.v)}</b>${tag ? ` <span style="font-size:11px;color:var(--ac2)">${tag}</span>` : ""}${e.notes.map(n => `<p style="font-size:13px;margin-top:4px">• ${esc(n)}</p>`).join("")}</div>`; }).join("") : '<p style="font-size:13px">The update log could not be loaded. Connect to the internet once and it will be saved for offline use.</p>') + "</div>";
 }};
 const CURSOR_DEFAULTS = { cursorMode: "default", cursorColor: "#ffffff", cursorSize: 24, cursorImg: "", cursorHot: "tl", cirR: 12, cirFill: "#ffffff", cirNoFill: false, cirAlpha: 100, cirW: 2, cirStroke: "#000000", cirNoStroke: false, chUp: true, chDown: true, chLeft: true, chRight: true, chW: 2, chLen: 14, chGap: 0, chColor: "#ffffff", chOutline: true }; // Settings > Cursor. "default" = the normal cursor, so new users see no change
-const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, dnd: false, showIcons: true, askMulti: true, sndMouse: true, sndKey: true, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
+const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, dnd: false, showIcons: true, askMulti: true, sndMouse: true, sndKey: true, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
 // ----- Click and key sounds: one mouse click sound and one key sound. The two files (assets/sounds/mouseclick.wav and assets/sounds/keyclick.wav in the repo, listed in C:\System; to change a sound, replace the file under the same name and change OS_VERSION, because the OS only downloads them again after an update) are fetched once and kept in the OS, so they work offline; until then a built-in beep plays. The pitch changes a little on every play so it doesn't sound repetitive. Settings > Cursor: on / off, volume and your own sound for each -----
 const SND_FILES = { mouse: "assets/sounds/mouseclick.wav", key: "assets/sounds/keyclick.wav" }, SND_MAXSEC = 3, SND_MAXBYTES = 1.5e6;
 const sndK = k => k === "mouse" ? { on: "sndMouse", vol: "sndMouseVol", cus: "sndMouseCus" } : { on: "sndKey", vol: "sndKeyVol", cus: "sndKeyCus" };
@@ -4370,9 +4496,9 @@ function makeExportPanel(title = "Exporting backup", cancellable = true, ctl = f
   });
   $("#toasts").prepend(el); P.draw(true); return P;
 }
-async function doExport() {
-  const c = await exportPicker(); if (!c) return;
-  if (c.passwords && !(window.crypto && crypto.subtle)) return bkDialog({ narrow: 1, icon: "lock", title: "Passwords can't be exported here", lead: "Passwords can only be exported on a secure (https) page, because they have to be encrypted.", buttons: [["OK", true]] });
+async function doExport(opt = {}) { // resolves true when a backup file was made (false: cancelled or nothing to save). opt.copy = it runs from the "Save a copy first" button of the Replace question, so it does not wait for its progress box to be closed
+  const c = await exportPicker(); if (!c) return false;
+  if (c.passwords && !(window.crypto && crypto.subtle)) { await bkDialog({ narrow: 1, icon: "lock", title: "Passwords can't be exported here", lead: "Passwords can only be exported on a secure (https) page, because they have to be encrypted.", buttons: [["OK", true]] }); return false; }
   const P = XP = makeExportPanel();
   const m = { app: "vus-os", v: 2, date: Date.now() }, entries = [], st = getSettings(), keep = {}, unread = [];
   if (c.apps) { m.apps = installed(); m.recentApps = LS("recentApps", []); }
@@ -4466,7 +4592,7 @@ async function doExport() {
     P.status("");
     if (pwItems || sec.mx || sec.dbs.length) { const tkS = P.add("Encrypting passwords", 1, 2); const e = await encryptSecure(JSON.stringify(sec), c.pass); P.set(tkS, 1); m.secure = { ...e.meta, git: sec.git ? 1 : 0, pw: pwItems ? 1 : 0, dbs: sec.dbs.length }; if (lockedNow.length) m.locked = lockedNow; entries.push({ name: "secure.bin", data: e.data }); }
   }
-  if (!m.apps && !m.files && !m.pos && !m.settings && !m.winGeo && !m.startPins && !m.site && !m.cache && !m.secure) { closeXP(); return bkDialog({ narrow: 1, icon: "warn", title: "Nothing was selected", lead: "Tick at least one thing to put in the backup.", buttons: [["OK", true]] }); } // (the progress box goes away first, so it does not sit behind the card)
+  if (!m.apps && !m.files && !m.pos && !m.settings && !m.winGeo && !m.startPins && !m.site && !m.cache && !m.secure) { closeXP(); await bkDialog({ narrow: 1, icon: "warn", title: "Nothing was selected", lead: "Tick at least one thing to put in the backup.", buttons: [["OK", true]] }); return false; } // (the progress box goes away first, so it does not sit behind the card)
   entries.unshift({ name: "manifest.json", data: new TextEncoder().encode(JSON.stringify(m)) });
   const rest = entries.reduce((t, e) => t + (e.name.startsWith("files/") || e.name.startsWith("cache/") ? 0 : e.blob ? e.blob.size : e.data ? e.data.length : 0), 0);
   tkP.total = Math.max(1, rest); tkP.w = Math.max(1, rest / 1e6);
@@ -4474,8 +4600,15 @@ async function doExport() {
   const zip = await makeZip(entries, { check: P.check, onBytes: bump, onEntry: bump });
   const dn = new Date(), pad = n => String(n).padStart(2, "0"), fname = "vus-os-backup " + (dn.getMonth() + 1) + "." + dn.getDate() + "." + dn.getFullYear() + " " + pad(dn.getHours()) + "-" + pad(dn.getMinutes()) + ".zip"; // month.day.year 24-hour time (a colon can't be used in file names)
   P.check(); dlBlob(fname, zip);
+  save("lastBackup", Date.now()); // Settings > Storage & backup shows this time, and the backup reminder counts from it
   notify("Backup saved", fname + " was downloaded." + (m.locked ? " Locked with your passphrase: " + m.locked.map(k => LOCK_NAME[k]).join(", ") + "." : "") + (appMiss.length ? " App code not copied (never opened and no connection): " + appMiss.join(", ") + "." : "") + (unread.length ? " Could not read: " + unread.join(", ") + "." : "") + (c.site && c.gamesOff && c.gamesOff.length ? " Left out: " + c.gamesOff.map(g => g.games + " " + g.label).join(", ") + "." : "") + (posDrop ? " Left out " + posDrop + " icon position" + (posDrop === 1 ? "" : "s") + " of files and apps that no longer exist." : ""));
-  await P.finish("Backup ready. Your browser is now saving the file, which can take a minute for a big backup.", 20000); // the panel stays so there is feedback while the browser writes the download
+  const shown = P.finish("Backup ready. Your browser is now saving the file, which can take a minute for a big backup.", 20000); // the panel stays so there is feedback while the browser writes the download
+  if (opt.copy) { shown.then(() => { P.el.remove(); if (XP === P) XP = null; }); return true; } // "Save a copy first": the question comes back at once, and the box goes away by itself
+  await shown; return true;
+}
+async function exportCopy() { // the "Save a copy first" button of the Replace question: a normal Export (it asks what to include). True when a backup file was made, false when it was cancelled or failed; the question comes back either way
+  try { return (await doExport({ copy: true })) === true; }
+  catch (err) { closeXP(); if (err && err.message === "Export cancelled") notify("Export cancelled", "No backup file was made."); else await winAlert("Export failed: " + ((err && err.message) || err)); return false; }
 }
 function pickBackup() { const i = document.createElement("input"); i.type = "file"; i.accept = ".zip,application/zip"; i.onchange = () => i.files[0] && doImport(i.files[0]); i.click(); }
 async function peekDbName(en) { // a saved database's name is on the first line of its file: read just that line
@@ -4608,7 +4741,13 @@ async function doImport(file) {
   const isRep = mode === "r";
   if (isRep) {
     if (hasPw() && !GUEST && !await askPw("Enter your password to replace your data", { cancel: true })) return;
-    if (await bkDialog({ narrow: 1, icon: "down", title: "Replace your data?", lead: "Replace overwrites your current files, folders, apps, icon positions and settings that are in this backup.", warn: "This can't be undone.", buttons: [["Continue", "y", "danger"], ["Cancel", false]] }) !== "y") return;
+    let copied = false; // "Save a copy first" runs a normal Export, then this same question comes back (the safe button is the first one, so Enter saves a copy)
+    for (;;) {
+      const c = await bkDialog({ narrow: 1, icon: "down", title: "Replace your data?", lead: "Replace overwrites your current files, folders, apps, icon positions and settings that are in this backup." + (copied ? " Your copy was saved." : " You can save a copy of what you have now first."), warn: "This can't be undone.", buttons: [[copied ? "Save another copy" : "Save a copy first", "save"], ["Continue", "y", "danger"], ["Cancel", false]] });
+      if (c === "save") { if (await exportCopy()) copied = true; continue; }
+      if (c !== "y") return;
+      break;
+    }
     if (await bkDialog({ narrow: 1, icon: "lock", title: "Last check", lead: "Are you sure you want to replace your data?", buttons: [["Yes, replace", "y", "danger"], ["Cancel", false]] }) !== "y") return;
   }
   const nWd = (n, w) => n + " " + w + (n === 1 ? "" : "s");
@@ -5514,7 +5653,7 @@ Promise.all([Promise.race([bootWork().catch(() => false), new Promise(r => setTi
     if (ok) save("seeded", true);
   }
   renderIcons(); renderPins();
-  const resumed = !!sessionStorage.getItem("vos_restore"); restoreWins(); autoUpdate(false, resumed); remindUpdates(); checkOsUpdate(); if (!resumed) runStartup(); // background; skipped when auto update is off
+  const resumed = !!sessionStorage.getItem("vos_restore"); restoreWins(); autoUpdate(false, resumed); remindUpdates(); setTimeout(remindBackup, 4000); /* (a little later, so the lock screen is already up and the reminder waits for it) */ checkOsUpdate(); if (!resumed) runStartup(); // background; skipped when auto update is off
   if (sessionStorage.getItem("vos_ok")) sessionStorage.removeItem("vos_ok"); else lockNow();
   $("#boot").classList.add("hide");
   setTimeout(() => $("#boot").remove(), 550);
