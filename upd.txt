@@ -1,3 +1,7 @@
+12.16.2026 3:01 PM
+- Settings has a search box above the page list. Type a word such as sound or backup, then click a result (or press Enter for the first one) to jump to that setting, which gets a short outline. Escape clears the search.
+- Settings > System has a new switch, "Reopen windows after a reload" (on by default). After a reload, when a sleeping tab wakes up, or when you open VUS-OS again, the windows you had open come back where they were, including minimized and maximized ones. Typing you had not saved is not kept, and it is off in Guest mode. If bringing the windows back ever crashes the tab, they are skipped once so it cannot repeat.
+
 12.16.2026 2:12 PM
 - Settings > Storage & backup: the whole-site number is now split into parts that add up to it (your files, Recycle Bin, saved apps, downloads and caches, everything else).
 - Export: the window now shows a rough size for your files and app copies before you export, and says that Recycle Bin items are not included.

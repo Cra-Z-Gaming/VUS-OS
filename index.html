@@ -176,7 +176,10 @@ input,select,button{font-family:var(--font)}
 .st{display:flex;height:100%;background:var(--el)}
 .stn{width:170px;flex-shrink:0;border-right:1px solid var(--bd);padding:8px 0;overflow-y:auto}
 .stn div{padding:10px 14px;cursor:default;font-size:13px;border-left:3px solid transparent}
-.stn div:hover{background:rgba(255,255,255,.08)}.stn div.on{border-left-color:var(--ac);background:rgba(255,255,255,.06)}
+.stn div:hover{background:rgba(255,255,255,.08)}
+.stq{width:calc(100% - 16px);margin:0 8px 8px;box-sizing:border-box}
+.stres{display:block;width:100%;text-align:left;margin:4px 0}.stres small{display:block;opacity:.65}
+.stfound{outline:2px solid var(--ac);outline-offset:3px;border-radius:4px}.stn div.on{border-left-color:var(--ac);background:rgba(255,255,255,.06)}
 .stc{flex:1;min-width:0;overflow-y:auto;padding:20px 26px;display:flex;flex-direction:column;gap:10px}
 .stc h2{font-size:22px;font-weight:600}.stc h3{font-size:14px;font-weight:600;margin-top:14px}
 .stc label{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 0;font-size:13px;border-bottom:1px solid var(--bd)}
@@ -410,7 +413,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.16.2026 2:12 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.16.2026 3:01 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -612,6 +615,9 @@ $("#showdesk").onclick = () => {
 // ===================== WINDOWS =====================
 let z = 10, n = 0, topSeq = 0;
 const wins = new Map();
+// Reopen windows (Settings > System): the open windows are saved a moment after every change and when the tab is hidden or closed (see "Reopen windows after a reload" near restoreWins). winsReady stays false until boot has had its chance to bring them back, so an empty desktop at startup never replaces the saved list.
+let winsReady = false, winsTimer = 0;
+const winSaveSoon = () => { if (winsReady && !winsTimer) winsTimer = setTimeout(() => { winsTimer = 0; winSaveNow(); }, 600); };
 
 // Keeps a window drag or resize going until the button is let go, wherever the pointer goes (over an iframe, off the page, even outside the browser).
 function holdDrag(e, move, end) {
@@ -655,6 +661,7 @@ function openApp(app) {
   task.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); ctx(e, [...vmEditItems(app), ...(catalog.includes(app) ? [[pinnedKeys().includes(key(app)) ? "Unpin from taskbar" : "Pin to taskbar", () => togglePin(app)]] : []), [wins.get(id) && wins.get(id).onTop ? "Turn off always on top" : "Always on top", () => toggleOnTop(id)], ["Close window", () => closeWin(id)]]); };
   $("#tasks").appendChild(task);
   wins.set(id, { id, app, el, task });
+  winSaveSoon();
 
   const bar = el.querySelector(".bar");
   bar.onclick = e => {
@@ -663,8 +670,9 @@ function openApp(app) {
     if (a === "max") el.classList.toggle("max");
     if (a === "top") toggleOnTop(id);
     if (a === "x") closeWin(id);
+    if (a === "min" || a === "max" || a === "top") winSaveSoon();
   };
-  bar.ondblclick = e => { if (!e.target.closest("button")) el.classList.toggle("max"); };
+  bar.ondblclick = e => { if (!e.target.closest("button")) { el.classList.toggle("max"); winSaveSoon(); } };
   bar.onpointerdown = e => {
     if (e.target.closest("button") || el.classList.contains("max")) return;
     let sx = e.clientX, sy = e.clientY, l = el.offsetLeft, t = el.offsetTop, moved = false, zone = null;
@@ -681,7 +689,7 @@ function openApp(app) {
       el.style.left = Math.min(Math.max(l + ev.clientX - sx, 80 - el.offsetWidth), $("#desktop").clientWidth - 80) + "px"; el.style.top = Math.min(Math.max(0, t + ev.clientY - sy), $("#desktop").clientHeight - 32) + "px";
       const R = $("#desktop").getBoundingClientRect(); zone = getSettings().snap ? (ev.clientX <= R.left + 6 ? "l" : ev.clientX >= R.right - 6 ? "r" : ev.clientY <= R.top + 6 ? "t" : null) : null;
       showSnap(zone);
-    }, () => { showSnap(null); if (zone) snapWin(el, zone); });
+    }, () => { showSnap(null); if (zone) snapWin(el, zone); winSaveSoon(); });
   };
   el.querySelectorAll(".rz").forEach(h => h.onpointerdown = e => { // drag any edge or corner; it keeps going until the button is let go
     if (el.classList.contains("max")) return;
@@ -695,7 +703,7 @@ function openApp(app) {
       if (d.includes("w")) { nw = Math.max(300, w - dx); nl = l + w - nw; }
       if (d.includes("n")) { nh = Math.max(200, ht - dy); nt = Math.max(0, t + ht - nh); nh = t + ht - nt; }
       el.style.width = nw + "px"; el.style.height = nh + "px"; el.style.left = nl + "px"; el.style.top = nt + "px";
-    });
+    }, winSaveSoon);
   });
   el.addEventListener("pointerdown", () => focus(id), true);
   focus(id);
@@ -783,7 +791,7 @@ function toggle(id) {
 function closeWin(id, force) {
   const w = wins.get(id); if (!w) return;
   if (!force && w.el.beforeClose && !w.el.beforeClose()) return;
-  saveGeo(w); w.el.remove(); w.task.remove(); wins.delete(id);
+  saveGeo(w); w.el.remove(); w.task.remove(); wins.delete(id); winSaveSoon();
   renderPins();
 }
 
@@ -3161,9 +3169,9 @@ const gitTokBox = () => { // the "GitHub token" part of Settings > System
 const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings", color: "cyan", open(root) {
   const NAV = [["home", "🏠", "Home"], ["user", "👤", "User"], ["lock", "🔒", "Lock screen"], ["person", "🎨", "Personalization"], ["widgets", "🧰", "Widgets"], ["cursor", "🖱️", "Cursor"], ["taskbar", "▬", "Taskbar"], ["apps", "🧩", "Apps"], ["time", "🕒", "Time & language"], ["storage", "💾", "Storage & backup"], ["system", "💻", "System"]];
   let page = settingsStart, bigAll = false, wTab = "desk", keepMsg = ""; settingsStart = "home"; settingsNav = p => { page = p; draw(); };
-  root.innerHTML = '<div class="st"><div class="stn"></div><div class="stc"></div></div>';
-  const nav = root.querySelector(".stn"), box = root.querySelector(".stc");
-  const set = p => { save("settings", { ...getSettings(), ...p }); if (Object.keys(p).every(k => /^(cursor|cir|ch)[A-Z]/.test(k))) { applyCursor(); return; } applyTheme(); if ("deskWBg" in p) dwRender(); tick(); drawAvatar(); if (p.autoUpdate === true) autoUpdate(true); if ("binDays" in p) { purgeBin(); renderIcons(); } };
+  root.innerHTML = '<div class="st"><div class="stn"><input class="stq" type="search" placeholder="Search settings" autocomplete="off"><nav></nav></div><div class="stc"></div></div>';
+  const nav = root.querySelector(".stn nav"), box = root.querySelector(".stc"), q = root.querySelector(".stq"), SEL = "label,h3,button,p"; let hits = null;
+  const set = p => { save("settings", { ...getSettings(), ...p }); if (Object.keys(p).every(k => /^(cursor|cir|ch)[A-Z]/.test(k))) { applyCursor(); return; } applyTheme(); if ("deskWBg" in p) dwRender(); tick(); drawAvatar(); if (p.autoUpdate === true) autoUpdate(true); if ("binDays" in p) { purgeBin(); renderIcons(); } if ("reopenWins" in p) winSaveNow(); };
   const opts = (list, cur) => list.map(([v, l]) => `<option value="${esc(String(v))}" ${String(v) === String(cur) ? "selected" : ""}>${esc(l)}</option>`).join("");
   const pages = {
     home: () => `<h2>Settings</h2><div class="sth">${NAV.slice(1).map(([k, i, l]) => `<div class="stt" data-go="${k}"><span>${i}</span>${l}</div>`).join("")}</div>`,
@@ -3188,7 +3196,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     },
     system: () => {
       const s = getSettings();
-      return `<h2>System</h2><h3>Multitasking</h3><label>Snap windows to screen edges<input type="checkbox" data-k="snap" ${s.snap ? "checked" : ""}></label><p>Drag a window to the left or right edge for half the screen, or to the top edge to maximize it.</p><h3>Files</h3><label>Ask what to do with several files<input type="checkbox" data-k="askMulti" ${s.askMulti !== false ? "checked" : ""}></label><p>When you drop or move two or more files at once, you choose: put them all there, put them in a new folder, or cancel.</p>
+      return `<h2>System</h2><h3>Multitasking</h3><label>Snap windows to screen edges<input type="checkbox" data-k="snap" ${s.snap ? "checked" : ""}></label><p>Drag a window to the left or right edge for half the screen, or to the top edge to maximize it.</p>${GUEST ? "" : `<label>Reopen windows after a reload<input type="checkbox" data-k="reopenWins" ${s.reopenWins !== false ? "checked" : ""}></label><p>When the page reloads, a sleeping tab wakes up or you open VUS-OS again, the windows that were open come back where they were. Typing you had not saved is not kept.</p>`}<h3>Files</h3><label>Ask what to do with several files<input type="checkbox" data-k="askMulti" ${s.askMulti !== false ? "checked" : ""}></label><p>When you drop or move two or more files at once, you choose: put them all there, put them in a new folder, or cancel.</p>
         <label>Remember each app's window size and position<input type="checkbox" data-k="rememberWin" ${s.rememberWin ? "checked" : ""}></label>
         <h3>Programs (.vexe)</h3><label>Load speed<select data-k="vexeSpeed">${opts([["auto", "Auto"], ["gentle", "Gentle (slower, easier on the computer)"], ["fast", "Fast"]], s.vexeSpeed || "auto")}</select></label><p>How a .vexe program loads when you run it in the OS. Auto uses Gentle for big programs (over 50 MB) and for computers with 4 GB of memory or less. Gentle waits a little after every file, so a weak computer like a Chromebook isn't overloaded. Fast never waits. A big program shows a loading box where you can Pause it or Skip a file that hangs.</p>
         <h3>Keyboard shortcuts</h3><label>Enable keyboard shortcuts<input type="checkbox" data-k="keys" ${s.keys ? "checked" : ""}></label><label>File shortcuts (Ctrl+C/X/V/A, Delete or Alt+Backspace, F2)<input type="checkbox" data-k="keysFile" ${s.keysFile ? "checked" : ""}></label><label>Editor shortcuts (Ctrl+S and Ctrl+O in Notepad, Ctrl+S in the shortcut editor)<input type="checkbox" data-k="keysEdit" ${s.keysEdit ? "checked" : ""}></label><p>The master switch turns all of these off, plus the lock key. Basic keys like Esc and Enter in dialogs always work.</p>
@@ -3240,6 +3248,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     time: () => `<h2>Time & language</h2><label>Use 24-hour clock<input type="checkbox" data-k="hour24" ${getSettings().hour24 ? "checked" : ""}></label><label>Show seconds on the taskbar clock<input type="checkbox" data-k="clockSeconds" ${getSettings().clockSeconds ? "checked" : ""}></label><label>Show the weekday on the taskbar clock<input type="checkbox" data-k="clockWeekday" ${getSettings().clockWeekday ? "checked" : ""}></label>`
   };
   const draw = () => {
+    q.value = ""; hits = null;
     nav.innerHTML = NAV.map(([k, i, l]) => `<div data-go="${k}" class="${k === page ? "on" : ""}">${i}&nbsp; ${l}</div>`).join("");
     box.innerHTML = pages[page]();
     if (page === "storage" && !GUEST) keepState().then(st => { // is the data protected from the browser's own cleanup? (nothing is shown when the browser can't say)
@@ -3295,6 +3304,26 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
   };
   root.oninput = e => { const t = e.target, k = t.dataset.k; if (t.dataset.w) { const st = t.closest("[data-store]"); lockWidgetSet(t.dataset.w, t.dataset.o, t.type === "checkbox" ? t.checked : t.value, st ? st.dataset.store : ""); return; } if (k) set({ [k]: t.type === "checkbox" ? t.checked : t.dataset.n ? +t.value : t.value }); if (t.type === "range" && t.nextElementSibling && t.nextElementSibling.tagName === "OUTPUT") t.nextElementSibling.textContent = t.value; };
   root.onchange = e => { if (e.target.dataset.r) draw(); };
+  // ----- Settings search: reads the pages' own HTML, so a new setting is found without listing it anywhere. A result remembers its page and its place among SEL on that page
+  const findAll = () => NAV.slice(1).flatMap(([k, , l]) => {
+    let d; try { d = new DOMParser().parseFromString(pages[k](), "text/html"); } catch { return []; }
+    let head = "";
+    return [...d.body.querySelectorAll(SEL)].map((el, i) => { el.querySelectorAll("select,output").forEach(x => x.remove()); const text = el.textContent.replace(/\s+/g, " ").trim(); if (el.tagName === "H3") head = text; return { k, l, i, text, s: (l + " " + head + " " + text).toLowerCase() }; }).filter(x => x.text.length > 1);
+  });
+  q.oninput = e => {
+    e.stopPropagation();
+    const w = q.value.toLowerCase().split(/\s+/).filter(Boolean); if (!w.length) return draw();
+    hits = hits || findAll();
+    const r = hits.filter(x => w.every(s => x.s.includes(s))).slice(0, 30);
+    box.innerHTML = "<h2>Search</h2>" + (r.map(x => `<button class="stres" data-find="${x.k}:${x.i}"><b>${esc(x.text.slice(0, 90))}</b><small>${esc(x.l)}</small></button>`).join("") || "<p>No settings match.</p>");
+  };
+  q.onkeydown = e => { if (e.key === "Enter") box.querySelector("[data-find]")?.click(); else if (e.key === "Escape") draw(); };
+  root.addEventListener("click", e => {
+    const f = e.target.closest("[data-find]"); if (!f) return;
+    const [k, i] = f.dataset.find.split(":"); page = k; draw();
+    const el = box.querySelectorAll(SEL)[+i];
+    if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("stfound"); setTimeout(() => el.classList.remove("stfound"), 2500); }
+  });
   lkRedraw = () => { if (root.isConnected) draw(); };
   draw();
 }};
@@ -3413,7 +3442,7 @@ const WHATSNEW = { builtin: 1, single: 1, name: "What's new", icon: "svg:info", 
   root.innerHTML = `<div class="pad"><h2>What's new</h2><p style="font-size:12px;color:var(--mute)">You have Version-${esc(OS_VERSION)}</p>` + (list.length ? list.map(e => { const t = verTime(e.v), tag = t === me ? "Installed" : t > me ? "Newer than yours" : ""; return `<div style="border-top:1px solid var(--bd);padding-top:10px"><b>Version-${esc(e.v)}</b>${tag ? ` <span style="font-size:11px;color:var(--ac2)">${tag}</span>` : ""}${e.notes.map(n => `<p style="font-size:13px;margin-top:4px">• ${esc(n)}</p>`).join("")}</div>`; }).join("") : '<p style="font-size:13px">The update log could not be loaded. Connect to the internet once and it will be saved for offline use.</p>') + "</div>";
 }};
 const CURSOR_DEFAULTS = { cursorMode: "default", cursorColor: "#ffffff", cursorSize: 24, cursorImg: "", cursorHot: "tl", cirR: 12, cirFill: "#ffffff", cirNoFill: false, cirAlpha: 100, cirW: 2, cirStroke: "#000000", cirNoStroke: false, chUp: true, chDown: true, chLeft: true, chRight: true, chW: 2, chLen: 14, chGap: 0, chColor: "#ffffff", chOutline: true }; // Settings > Cursor. "default" = the normal cursor, so new users see no change
-const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, dnd: false, showIcons: true, askMulti: true, sndMouse: true, sndKey: true, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
+const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, reopenWins: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, dnd: false, showIcons: true, askMulti: true, sndMouse: true, sndKey: true, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
 // ----- Click and key sounds: one mouse click sound and one key sound. The two files (assets/sounds/mouseclick.wav and assets/sounds/keyclick.wav in the repo, listed in C:\System; to change a sound, replace the file under the same name and change OS_VERSION, because the OS only downloads them again after an update) are fetched once and kept in the OS, so they work offline; until then a built-in beep plays. The pitch changes a little on every play so it doesn't sound repetitive. Settings > Cursor: on / off, volume and your own sound for each -----
 const SND_FILES = { mouse: "assets/sounds/mouseclick.wav", key: "assets/sounds/keyclick.wav" }, SND_MAXSEC = 3, SND_MAXBYTES = 1.5e6;
 const sndK = k => k === "mouse" ? { on: "sndMouse", vol: "sndMouseVol", cus: "sndMouseCus" } : { on: "sndKey", vol: "sndKeyVol", cus: "sndKeyCus" };
@@ -3980,7 +4009,7 @@ const lockSection = () => {
 };
 
 // ===================== BACKUP: EXPORT / IMPORT =====================
-const SETTING_GROUPS = { appearance: ["appIcons", "site", "theme", "accent", "bgMode", "bgColor", "bgLink", "bgFile", "iconSize", "taskSearch", "taskLabels", "taskPos", "lockLayout", "lockDigital", "lockDate", "lockAnalog", "lockSeconds", "lockBattery", "lockW", "deskW", "deskWBg"], clock: ["hour24", "clockSeconds", "clockWeekday"], cursor: Object.keys(CURSOR_DEFAULTS), windows: ["snap", "rememberWin", "keys", "keysFile", "keysEdit"], system: ["autoUpdate", "limiter", "limitMB", "binDays", "userName", "userPic", "userBirthday"] };
+const SETTING_GROUPS = { appearance: ["appIcons", "site", "theme", "accent", "bgMode", "bgColor", "bgLink", "bgFile", "iconSize", "taskSearch", "taskLabels", "taskPos", "lockLayout", "lockDigital", "lockDate", "lockAnalog", "lockSeconds", "lockBattery", "lockW", "deskW", "deskWBg"], clock: ["hour24", "clockSeconds", "clockWeekday"], cursor: Object.keys(CURSOR_DEFAULTS), windows: ["snap", "reopenWins", "rememberWin", "keys", "keysFile", "keysEdit"], system: ["autoUpdate", "limiter", "limitMB", "binDays", "userName", "userPic", "userBirthday"] };
 // ----- save data from other pages (games etc.) and encrypted passwords -----
 const bytesToB64 = u8 => { let t = ""; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
 const b64ToBytes = t => { if (typeof Uint8Array.fromBase64 === "function") { try { return Uint8Array.fromBase64(t); } catch { /* use the slower way below */ } } const s = atob(t), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }; // (the old Uint8Array.from(atob(t), fn) built a huge list first and could run a tab out of memory on a big saved file)
@@ -5491,20 +5520,41 @@ const snapshotWins = () => [...wins.values()].map(w => {
   if (a.did) return { ...o, did: a.did };
   return null;
 }).filter(Boolean);
-function restoreWins() {
-  let l = null; try { l = JSON.parse(sessionStorage.getItem("vos_restore") || "null"); } catch {}
-  sessionStorage.removeItem("vos_restore"); if (!l) return;
-  const sys = Object.fromEntries(SYS_APPS().map(a => [a.name, a]));
-  l.sort((x, y) => x.z - y.z).forEach(o => {
+function restoreWins(list) { // from an update (sessionStorage) or, given a list, from "Reopen windows" below; returns how many windows came back
+  let l = list || null;
+  if (!l) { try { l = JSON.parse(sessionStorage.getItem("vos_restore") || "null"); } catch {} sessionStorage.removeItem("vos_restore"); }
+  if (!Array.isArray(l)) return 0;
+  const sys = Object.fromEntries(SYS_APPS().map(a => [a.name, a])), D = $("#desktop"), px = v => parseFloat(v) || 0, fit = (v, lo, hi) => Math.max(lo, Math.min(px(v), hi));
+  let made = 0;
+  l.filter(o => o && typeof o === "object").sort((x, y) => (+x.z || 0) - (+y.z || 0)).forEach(o => {
     const f = o.fid && fmeta().find(x => x.id === o.fid);
     const a = o.sys ? sys[o.sys] : o.key ? catalog.find(x => key(x) === o.key) : f ? fileApp(f) : o.did && folders().some(x => x.id === o.did) ? folderApp(o.did) : null;
     if (!a) return;
-    openApp(a); const w = [...wins.values()].pop(); if (!w) return;
-    Object.assign(w.el.style, { left: o.l, top: o.t, width: o.w, height: o.h }); w.el.classList.toggle("max", o.max); if (o.top) toggleOnTop(w.id);
+    const before = wins.size; openApp(a); const w = [...wins.values()].pop(); if (!w || wins.size === before) return; // (an app that opens in a new tab makes no window)
+    made++;
+    if (px(o.w) && px(o.h)) Object.assign(w.el.style, { width: fit(o.w, 300, D.clientWidth) + "px", height: fit(o.h, 200, D.clientHeight) + "px", left: fit(o.l, 0, D.clientWidth - 80) + "px", top: fit(o.t, 0, D.clientHeight - 32) + "px" }); // kept on this screen, in case it was saved on a bigger one
+    w.el.classList.toggle("max", !!o.max); if (o.top) toggleOnTop(w.id);
     if (o.min) { w.el.classList.add("min"); w.task.classList.remove("active"); }
   });
-  renderPins();
+  renderPins(); return made;
 }
+// ----- Reopen windows after a reload (Settings > System, on by default; never in Guest or inside the VM). The open windows are kept as a list (snapshotWins) under the key openWins: saved a moment after every open, close, move, resize, minimize or maximize and whenever the tab is hidden or closed, so a reload, a slept (discarded) tab or coming back later brings them back at boot. Unsaved typing is not kept. Crash guard: a flag (winsTry) is set while the windows come back and cleared 5 s later or when the page is left normally (a reload or a closed tab fires pagehide, a crash does not); if it is still set at the next start, the last try ended in a crash, so the list is dropped once instead of crashing the tab on every start. An update brings the windows back its own way (vos_restore above) and wins over this.
+const winsOn = () => !GUEST && !window.__VM && getSettings().reopenWins !== false;
+function winSaveNow() {
+  clearTimeout(winsTimer); winsTimer = 0;
+  if (!winsReady || GUEST || window.__VM) return;
+  try { if (winsOn()) save("openWins", snapshotWins()); else localStorage.removeItem(NS + "_openWins"); } catch {}
+}
+function reopenWins() { // at boot: true when windows came back
+  if (!winsOn()) return false;
+  const l = LS("openWins", null); if (!Array.isArray(l) || !l.length) return false;
+  const t = +LS("winsTry", 0);
+  if (t && Date.now() - t < 60000) { save("winsTry", 0); save("openWins", []); setTimeout(() => notify("Windows not reopened", "Your windows were not reopened this time, because the last try ended in a crash."), 2500); return false; }
+  save("winsTry", Date.now()); setTimeout(() => save("winsTry", 0), 5000);
+  try { return restoreWins(l) > 0; } catch (e) { console.error(e); return false; }
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) winSaveNow(); });
+addEventListener("pagehide", () => { winSaveNow(); try { localStorage.removeItem(NS + "_winsTry"); } catch {} });
 async function updateOS(force) { // returns a message if it did NOT update
   let html; const info = {};
   try { html = await dlGet(OS_REPO + "index.html", { tail: "?t=" + Date.now(), cache: "no-store", check: osPageOk, info }); }
@@ -5680,7 +5730,7 @@ Promise.all([Promise.race([bootWork().catch(() => false), new Promise(r => setTi
     if (ok) save("seeded", true);
   }
   renderIcons(); renderPins();
-  const resumed = !!sessionStorage.getItem("vos_restore"); restoreWins(); autoUpdate(false, resumed); remindUpdates(); setTimeout(remindBackup, 4000); /* (a little later, so the lock screen is already up and the reminder waits for it) */ setTimeout(keepStartup, 6000); checkOsUpdate(); if (!resumed) runStartup(); // background; skipped when auto update is off
+  const upd = !!sessionStorage.getItem("vos_restore"); let resumed = upd; if (upd) restoreWins(); else resumed = reopenWins(); winsReady = true; winSaveSoon(); autoUpdate(false, upd); remindUpdates(); setTimeout(remindBackup, 4000); /* (a little later, so the lock screen is already up and the reminder waits for it) */ setTimeout(keepStartup, 6000); checkOsUpdate(); if (!resumed) runStartup(); // background; skipped when auto update is off
   if (sessionStorage.getItem("vos_ok")) sessionStorage.removeItem("vos_ok"); else lockNow();
   $("#boot").classList.add("hide");
   setTimeout(() => $("#boot").remove(), 550);
