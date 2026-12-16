@@ -410,7 +410,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.15.2026 4:57 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.15.2026 10:29 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -1159,6 +1159,17 @@ const limitBytes = () => (getSettings().limitMB || 512) * 1048576;
 // ----- how much this whole site really stores. usage() only counts VUS-OS's own files and apps (that is what the limit is about); games and other pages on this site keep their own saves, and runtimes like Python live in the browser cache, so the browser's own number is shown next to it -----
 async function siteStore() { // the browser's estimate for everything this site keeps (null when the browser can't say)
   try { const e = await navigator.storage.estimate(), d = e.usageDetails || {}; return { usage: e.usage || 0, quota: e.quota || 0, idb: d.indexedDB, caches: d.caches }; } catch { return null; }
+}
+// ----- keeping the data safe: when a device runs almost out of disk space, the browser may clear a website's data on its own (it happens on Chromebooks with little space), unless the site is marked "persistent". Chrome decides that by itself without asking anyone (it says yes for a site that is bookmarked or installed as an app, or that is used a lot, and silently no otherwise; it may be asked again later); Firefox shows its own question -----
+async function keepState() { // true = protected, false = not protected, null = this browser can't say
+  try { return navigator.storage && navigator.storage.persisted ? !!(await navigator.storage.persisted()) : null; } catch { return null; }
+}
+async function keepAsk() { // asks the browser to protect the data: true = yes, false = no for now, null = it could not be asked
+  try { if (!navigator.storage || !navigator.storage.persist) return null; return !!(await navigator.storage.persist()); } catch { return null; }
+}
+async function keepStartup() { // a few seconds after the OS starts: when the data is not protected yet, ask again (Chrome may say yes later, for example after the page was bookmarked). Not in Guest mode, and not in Firefox (it would pop up its question at every start: there only the button in Settings asks)
+  if (GUEST || /firefox/i.test(navigator.userAgent)) return;
+  if (await keepState() === false) await keepAsk();
 }
 const lsBytes = () => { let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k !== null) n += (k.length + (localStorage.getItem(k) || "").length) * 2; } } catch { /* storage blocked */ } return n; };
 const valSize = (v, d = 0) => v == null ? 0 : typeof v === "string" ? v.length * 2 : typeof v === "number" ? 8 : typeof v === "boolean" ? 4 : v instanceof Blob ? v.size : v instanceof ArrayBuffer ? v.byteLength : ArrayBuffer.isView(v) ? v.byteLength : d > 6 ? 0 : v instanceof Map ? [...v].reduce((n, [a, b]) => n + valSize(a, d + 1) + valSize(b, d + 1), 0) : v instanceof Set ? [...v].reduce((n, a) => n + valSize(a, d + 1), 0) : typeof v === "object" ? Object.keys(v).reduce((n, k) => n + k.length * 2 + valSize(v[k], d + 1), 0) : 0; // rough size of one saved value
@@ -3141,7 +3152,7 @@ const gitTokBox = () => { // the "GitHub token" part of Settings > System
 };
 const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings", color: "cyan", open(root) {
   const NAV = [["home", "🏠", "Home"], ["user", "👤", "User"], ["lock", "🔒", "Lock screen"], ["person", "🎨", "Personalization"], ["widgets", "🧰", "Widgets"], ["cursor", "🖱️", "Cursor"], ["taskbar", "▬", "Taskbar"], ["apps", "🧩", "Apps"], ["time", "🕒", "Time & language"], ["storage", "💾", "Storage & backup"], ["system", "💻", "System"]];
-  let page = settingsStart, bigAll = false, wTab = "desk"; settingsStart = "home"; settingsNav = p => { page = p; draw(); };
+  let page = settingsStart, bigAll = false, wTab = "desk", keepMsg = ""; settingsStart = "home"; settingsNav = p => { page = p; draw(); };
   root.innerHTML = '<div class="st"><div class="stn"></div><div class="stc"></div></div>';
   const nav = root.querySelector(".stn"), box = root.querySelector(".stc");
   const set = p => { save("settings", { ...getSettings(), ...p }); if (Object.keys(p).every(k => /^(cursor|cir|ch)[A-Z]/.test(k))) { applyCursor(); return; } applyTheme(); if ("deskWBg" in p) dwRender(); tick(); drawAvatar(); if (p.autoUpdate === true) autoUpdate(true); if ("binDays" in p) { purgeBin(); renderIcons(); } };
@@ -3159,7 +3170,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
       const s = getSettings(), u = usage(), lim = limitBytes();
       const items = [...fmeta().map(f => ({ n: f.name, size: f.size || 0, act: "delf", id: f.id, b: "Delete" })),
         ...Object.entries(metaAll()).map(([n, m]) => ({ n: n + " (saved app)", size: m.size || 0, act: "delc", id: n, b: "Clear" }))].sort((a, b) => b.size - a.size);
-      return `<h2>Storage &amp; backup</h2><h3>Storage</h3><div class="sbar"><i style="width:${Math.min(100, u / lim * 100)}%"></i></div><p>${fmt(u)} used of ${fmt(lim)}${u > lim ? " (over the limit)" : ""}</p><p id="est"></p>
+      return `<h2>Storage &amp; backup</h2><h3>Storage</h3><div class="sbar"><i style="width:${Math.min(100, u / lim * 100)}%"></i></div><p>${fmt(u)} used of ${fmt(lim)}${u > lim ? " (over the limit)" : ""}</p><p id="est"></p><p id="keep"></p>
         <label>Storage limit<select data-k="limitMB" data-n="1" data-r="1">${opts([[128, "128 MB"], [256, "256 MB"], [512, "512 MB"], [1024, "1 GB"], [2048, "2 GB"]], s.limitMB)}</select></label>
         <label>Recycle Bin: delete items after<select data-k="binDays" data-n="1">${opts([[0, "Never (don't delete)"], [1, "1 day"], [3, "3 days"], [7, "1 week"], [14, "2 weeks"], [30, "1 month"], [180, "6 months"]], s.binDays)}</select></label>
         <label>Opening speed limiter<select data-k="limiter">${opts([["off", "Off (instant)"], ["low", "Low"], ["med", "Medium"], ["high", "High"]], s.limiter)}</select></label><p>Big files and apps open one at a time behind a progress bar. Small ones still open instantly.</p>
@@ -3223,6 +3234,10 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
   const draw = () => {
     nav.innerHTML = NAV.map(([k, i, l]) => `<div data-go="${k}" class="${k === page ? "on" : ""}">${i}&nbsp; ${l}</div>`).join("");
     box.innerHTML = pages[page]();
+    if (page === "storage" && !GUEST) keepState().then(st => { // is the data protected from the browser's own cleanup? (nothing is shown when the browser can't say)
+      const el = box.querySelector("#keep"); if (!el || st === null) return;
+      el.innerHTML = st ? "<b>Protected.</b> The browser will not clear your VUS-OS data on its own, even when this device is almost out of disk space." : '<b>Not protected.</b> If this device gets almost out of disk space, the browser may clear your VUS-OS data without asking, so keep a backup.<br><button data-act="keepask">Ask the browser to protect it</button>' + (keepMsg ? " " + esc(keepMsg) : "") + "<br><small>Chrome decides this by itself, mostly from whether this page is bookmarked or installed as an app, and how often you use it.</small>";
+    });
     if (page === "storage") siteStore().then(s => { const el = box.querySelector("#est"); if (!el || !s) return; const os = usage(); el.innerHTML = `<b>Whole site: ${fmt(s.usage)}</b> used of about ${fmt(s.quota)} (the browser's estimate; it counts everything on this site, including games, other pages and downloaded runtimes, not just VUS-OS files).<br>VUS-OS files and apps (what the limit above counts): ${fmt(os)}<br>Everything else: about ${fmt(Math.max(0, s.usage - os))}${s.idb != null ? ` · databases ${fmt(s.idb)}` : ""}${s.caches ? ` · downloaded runtimes and caches ${fmt(s.caches)}` : ""} · small saved settings ${fmt(lsBytes())}`; });
   };
   root.onclick = e => {
@@ -3259,6 +3274,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     else if (d.act === "lkedit") lockEditor();
     else if (d.act === "dwedit") dwEdit();
     else if (d.act === "wxloc") navigator.geolocation.getCurrentPosition(p => { save("lockWxLoc", { lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) }); save("lockWx", null); notify("Weather location saved", "The weather widgets (lock screen and desktop) will use this location."); }, () => notify("Location not allowed", "Allow location for this site in Chrome to use the weather widget."));
+    else if (d.act === "keepask") { t.disabled = true; keepAsk().then(r => { keepMsg = r === true ? "" : r === false ? "The browser said no for now. Try again after bookmarking this page or installing it as an app." : "The browser could not be asked."; if (root.isConnected) draw(); }); }
     else if (d.act === "bkexp") doExport().catch(err => { closeXP(); if (err && err.message === "Export cancelled") notify("Export cancelled", "No backup file was made."); else return winAlert("Export failed: " + ((err && err.message) || err)); }).finally(() => { closeXP(); if (root.isConnected) draw(); }); // (draw again so "Last backup" shows the new time)
     else if (d.act === "tokshow") { const i = box.querySelector("[data-tok=in]"); if (i) i.type = i.type === "password" ? "text" : "password"; }
     else if (d.act === "toksave") { const i = box.querySelector("[data-tok=in]"), v = i ? i.value.trim() : ""; if (!gitTokOk(v)) { const m = box.querySelector(".tokmsg"); if (m) m.textContent = v ? "That doesn't look like a GitHub token (letters, digits and _ only, no spaces)." : "Paste a token first."; return; } gitTokSet(v); draw(); const m2 = box.querySelector(".tokmsg"); if (m2) m2.textContent = "Saved. The Terminal's git command uses it from now on."; }
@@ -5653,7 +5669,7 @@ Promise.all([Promise.race([bootWork().catch(() => false), new Promise(r => setTi
     if (ok) save("seeded", true);
   }
   renderIcons(); renderPins();
-  const resumed = !!sessionStorage.getItem("vos_restore"); restoreWins(); autoUpdate(false, resumed); remindUpdates(); setTimeout(remindBackup, 4000); /* (a little later, so the lock screen is already up and the reminder waits for it) */ checkOsUpdate(); if (!resumed) runStartup(); // background; skipped when auto update is off
+  const resumed = !!sessionStorage.getItem("vos_restore"); restoreWins(); autoUpdate(false, resumed); remindUpdates(); setTimeout(remindBackup, 4000); /* (a little later, so the lock screen is already up and the reminder waits for it) */ setTimeout(keepStartup, 6000); checkOsUpdate(); if (!resumed) runStartup(); // background; skipped when auto update is off
   if (sessionStorage.getItem("vos_ok")) sessionStorage.removeItem("vos_ok"); else lockNow();
   $("#boot").classList.add("hide");
   setTimeout(() => $("#boot").remove(), 550);
