@@ -1,3 +1,7 @@
+12.16.2026 2:12 PM
+- Settings > Storage & backup: the whole-site number is now split into parts that add up to it (your files, Recycle Bin, saved apps, downloads and caches, everything else).
+- Export: the window now shows a rough size for your files and app copies before you export, and says that Recycle Bin items are not included.
+
 12.15.2026 10:29 PM
 - New: VUS-OS now asks the browser to keep its data. When a device runs almost out of disk space, the browser is allowed to clear a website's saved data on its own (this happens on Chromebooks with little room), and your files, apps and games are saved in the browser. A few seconds after VUS-OS starts it asks the browser not to do that. Chrome answers by itself without asking you: it usually says yes for a page that is bookmarked, installed as an app or used a lot, and no otherwise. VUS-OS asks again at the next start, so a no is not final.
 - New: Settings > Storage & backup shows the answer under the storage numbers: "Protected" or "Not protected". When it is not protected, the button "Ask the browser to protect it" asks again and shows what the browser said, and a short tip says what helps (bookmark this page or install it as an app). A backup is still the safe copy.

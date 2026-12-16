@@ -410,7 +410,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.15.2026 10:29 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.16.2026 2:12 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -1170,6 +1170,14 @@ async function keepAsk() { // asks the browser to protect the data: true = yes, 
 async function keepStartup() { // a few seconds after the OS starts: when the data is not protected yet, ask again (Chrome may say yes later, for example after the page was bookmarked). Not in Guest mode, and not in Firefox (it would pop up its question at every start: there only the button in Settings asks)
   if (GUEST || /firefox/i.test(navigator.userAgent)) return;
   if (await keepState() === false) await keepAsk();
+}
+const sizeSum = a => a.reduce((n, x) => n + (x.size || 0), 0);
+function siteBreakdown(s) { // the browser's total for this site, split into parts that add up to it
+  const rows = [["Your files", sizeSum(fmeta())], ["Recycle Bin", sizeSum(getBin().files)], ["Saved apps", sizeSum(Object.values(metaAll()))]];
+  if (s.caches != null) rows.push(["Downloads and caches (songs, Python and the like)", s.caches]);
+  const rest = s.usage - rows.reduce((n, r) => n + r[1], 0);
+  if (rest >= 0) rows.push(["Everything else (games, other pages)", rest]);
+  return `<b>Whole site: ${fmt(s.usage)}</b> of about ${fmt(s.quota)} (Chrome's estimate)<br>` + rows.map(([k, v]) => `${k}: ${fmt(v)}`).join("<br>") + (rest < 0 ? "<br>Chrome's total is smaller than these added up (it compresses data), so the rest can't be split out." : "") + `<br>Small saved settings, counted separately: ${fmt(lsBytes())}`;
 }
 const lsBytes = () => { let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k !== null) n += (k.length + (localStorage.getItem(k) || "").length) * 2; } } catch { /* storage blocked */ } return n; };
 const valSize = (v, d = 0) => v == null ? 0 : typeof v === "string" ? v.length * 2 : typeof v === "number" ? 8 : typeof v === "boolean" ? 4 : v instanceof Blob ? v.size : v instanceof ArrayBuffer ? v.byteLength : ArrayBuffer.isView(v) ? v.byteLength : d > 6 ? 0 : v instanceof Map ? [...v].reduce((n, [a, b]) => n + valSize(a, d + 1) + valSize(b, d + 1), 0) : v instanceof Set ? [...v].reduce((n, a) => n + valSize(a, d + 1), 0) : typeof v === "object" ? Object.keys(v).reduce((n, k) => n + k.length * 2 + valSize(v[k], d + 1), 0) : 0; // rough size of one saved value
@@ -3238,7 +3246,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
       const el = box.querySelector("#keep"); if (!el || st === null) return;
       el.innerHTML = st ? "<b>Protected.</b> The browser will not clear your VUS-OS data on its own, even when this device is almost out of disk space." : '<b>Not protected.</b> If this device gets almost out of disk space, the browser may clear your VUS-OS data without asking, so keep a backup.<br><button data-act="keepask">Ask the browser to protect it</button>' + (keepMsg ? " " + esc(keepMsg) : "") + "<br><small>Chrome decides this by itself, mostly from whether this page is bookmarked or installed as an app, and how often you use it.</small>";
     });
-    if (page === "storage") siteStore().then(s => { const el = box.querySelector("#est"); if (!el || !s) return; const os = usage(); el.innerHTML = `<b>Whole site: ${fmt(s.usage)}</b> used of about ${fmt(s.quota)} (the browser's estimate; it counts everything on this site, including games, other pages and downloaded runtimes, not just VUS-OS files).<br>VUS-OS files and apps (what the limit above counts): ${fmt(os)}<br>Everything else: about ${fmt(Math.max(0, s.usage - os))}${s.idb != null ? ` · databases ${fmt(s.idb)}` : ""}${s.caches ? ` · downloaded runtimes and caches ${fmt(s.caches)}` : ""} · small saved settings ${fmt(lsBytes())}`; });
+    if (page === "storage") siteStore().then(s => { const el = box.querySelector("#est"); if (el && s) el.innerHTML = siteBreakdown(s); });
   };
   root.onclick = e => {
     const t = e.target.closest("[data-go],[data-act],[data-sw],[data-wt]"); if (!t) return;
@@ -4407,6 +4415,9 @@ async function exportPicker() { // resolves with the ticked options (apps, files
       if (locks.size) { const pw = o.querySelector('[data-c="passwords"]'); if (pw) { pw.checked = true; o.querySelector(".xpw").style.display = "block"; } }
     };
     paintLocks();
+    const xest = document.createElement("p"); xest.className = "xest"; o.querySelector(".bkf").before(xest);
+    const paintSize = () => { const on = n => !!o.querySelector(`[data-c="${n}"]:checked`); xest.textContent = "Rough size: " + fmt((on("files") ? sizeSum(fmeta()) : 0) + (on("apps") && on("appcopies") ? alBytes : 0)) + " of files and app copies. Saves from games and other pages, and downloaded songs, add to this. Recycle Bin items are not included."; };
+    paintSize(); o.addEventListener("change", paintSize);
     o.onchange = e => {
       const t = e.target, n = t.dataset.c;
       if (n === "passwords" && !t.checked && locks.size) { locks.clear(); paintLocks(); } // no passwords, no locks
