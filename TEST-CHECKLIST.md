@@ -193,3 +193,13 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 6. Backup: Export with "Save most apps data" ticked, delete the event, Import and choose Merge: the event is back.
 7. New: click inside a text box (for example the Settings search box), then drag another window by its title bar: it moves on the first press (before, the first press did nothing).
 8. Look at the Calendar in the dark and the light theme.
+
+## 26. New on 12.17.2026 2:11 PM (Accessibility). Push index.html and upd.txt first
+1. Settings has a new page, Accessibility (after Time & language). Type "contrast", "motion" or "text size" in the Settings search box: each finds it.
+2. Text size: choose "Larger (130%)". The taskbar, the Start menu, Settings and open apps get bigger at once. Open Calculator, Notes, Clock and Calendar: their text is big too. Choose "Normal": everything is exactly the old size again. Switch between sizes a few times: it never drifts. Press F5: the size you chose is still on. At "Largest (150%)" the taskbar clock still shows both lines. Games and programs inside a frame keep their own text size (that is expected).
+3. Animations: choose "Reduce them": opening, closing and minimizing windows, the Start menu and notices appear without sliding or fading. "Match my device" follows the reduce-motion setting of your computer (Windows: Settings > Accessibility > Visual effects > Animation effects off; ChromeOS: Settings > Accessibility > Reduce animations; reload after changing it). "Keep them" ignores that setting.
+4. High contrast, dark theme: the desktop is plain black; windows, the taskbar, the Start menu, dialogs and notices have thin white borders; text is white and the highlight colour is yellow. Look at Start, Settings, File Explorer, a dialog, a notice, a right-click menu and some apps: write down anything grey on grey or text that disappears. Switch to the light theme: black on white. Turn it off: the wallpaper and the normal look come back.
+5. Keyboard: click the empty desktop, then press Tab many times. The focus visits the Start button, the search box, pinned apps, open apps, the network and battery icons, the clock, the bell and Show desktop, each with a thick outline. Enter or Space uses it: the clock opens the calendar, the bell opens the notices, an app button minimizes or brings back its window, a pin opens the app. Shift+Tab goes back.
+6. Click a button with the mouse: no thick outline shows (only keyboard use shows it). Turn "Clear outline..." off: Tab shows no thick outline.
+7. The outline colour is easy to see in the dark and the light theme.
+8. Backup: change the four options, Export (settings ticked), put them back to normal, Import and choose Replace: the four options come back.

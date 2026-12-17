@@ -1,3 +1,12 @@
+12.17.2026 2:11 PM
+- New: Settings > Accessibility (a new page in the list; the Settings search finds it too) with four options. Text size: Small, Normal, Large, Larger or Largest (85% to 150%). It makes the text bigger or smaller in VUS-OS and in its apps, also in apps you open later, and it is saved. Pictures are not changed, and pages that open inside a frame (games, programs in a VM) keep their own text. For everything bigger, press Ctrl and + in the browser.
+- Settings > Accessibility > Animations: "Match my device" (the default: it follows the reduce-motion setting of your computer), "Reduce them" (windows and menus stop sliding and fading) or "Keep them".
+- Settings > Accessibility > High contrast: pure black (white in the light theme) with bright text, thick outlines and a plain desktop instead of the wallpaper.
+- Settings > Accessibility > "Clear outline on the item that has the keyboard focus" (on by default): a thick coloured outline around the button or box you reached with Tab, in every window and in the taskbar. It never shows when you click with the mouse.
+- The taskbar can now be used with the keyboard: Tab reaches the search box, pinned and open apps, the network and battery icons, the clock, the notification bell and Show desktop. Enter or Space uses the one you are on.
+- The four options are part of your other settings, so a backup carries them.
+- With the biggest text sizes the two clock lines in the taskbar sit closer together so they still fit.
+
 12.16.2026 9:24 PM
 - Calendar: a reminder for a timed event that is more than 30 minutes late is no longer shown. Before, opening VUS-OS in the evening showed every reminder from earlier that day at once, and adding an event for a time that had already passed rang straight away. An event with no time still reminds once on its day, any time after 9:00.
 - Calendar: damaged saved events (for example from a broken backup file) no longer stop the reminders or leave the Calendar window empty. The damaged entries are skipped.
