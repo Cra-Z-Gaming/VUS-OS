@@ -1,3 +1,7 @@
+12.16.2026 3:20 PM
+- New built-in app, Calendar: month view with holidays and your birthday, your own events (with or without a time), and reminders while VUS-OS is open. Events are included in backups.
+- Restart now brings your windows back too (when "Reopen windows after a reload" is on).
+
 12.16.2026 3:01 PM
 - Settings has a search box above the page list. Type a word such as sound or backup, then click a result (or press Enter for the first one) to jump to that setting, which gets a short outline. Escape clears the search.
 - Settings > System has a new switch, "Reopen windows after a reload" (on by default). After a reload, when a sleeping tab wakes up, or when you open VUS-OS again, the windows you had open come back where they were, including minimized and maximized ones. Typing you had not saved is not kept, and it is off in Guest mode. If bringing the windows back ever crashes the tab, they are skipped once so it cannot repeat.

@@ -413,7 +413,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.16.2026 3:01 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.16.2026 3:20 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -422,7 +422,8 @@ const NATIVE = [
   { name: "Terminal", url: OS_REPO + "apps/Terminal/terminal.js", desc: "Command line: fetch links, open files and apps", icon: "svg:terminal", color: "amber", category: "tools", type: "native" },
   { name: "Gallery", url: OS_REPO + "apps/gallery.js", desc: "Photos, videos and music from your Files", icon: "svg:gallery", color: "violet", category: "tools", type: "native" },
   { name: "Calculator", url: OS_REPO + "apps/calculator.js", desc: "Standard and scientific calculator with history", icon: "svg:calculator", color: "blue", category: "tools", type: "native" },
-  { name: "Clock", url: OS_REPO + "apps/clock.js", desc: "World clocks, timer, stopwatch and alarms", icon: "svg:clock", color: "cyan", category: "tools", type: "native" }
+  { name: "Clock", url: OS_REPO + "apps/clock.js", desc: "World clocks, timer, stopwatch and alarms", icon: "svg:clock", color: "cyan", category: "tools", type: "native" },
+  { name: "Calendar", url: OS_REPO + "apps/calendar.js", desc: "Month view, holidays, your events and reminders", icon: "svg:calendar", color: "blue", category: "tools", type: "native" }
 ];
 const SEED = ["Notes", "VUS Launcher"]; // installed on first run
 // "What's new" is read from upd.txt in the OS repo (newest version at the top).
@@ -531,6 +532,7 @@ const SVG = {
   terminal: ln('M3 5h18v14H3zM7 10l3 2-3 2M12 15h5'),
   gallery: ln('M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6') + '<circle cx="8.5" cy="9" r="1.3" fill="currentColor"/>',
   calculator: ln('M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8v3H8zM8 14h2M12 14h2M8 17.5h2M12 17.5h2M16 14v3.5'),
+  calendar: ln('M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'),
   clock: ln('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2')
 };
 const svgI = (n, s) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}">${SVG[n] || ""}</svg>`;
@@ -801,6 +803,7 @@ function makeOS(app, win) {
     storage: { get: (k, d) => LS("app_" + app.name + "_" + k, d), set: (k, v) => save("app_" + app.name + "_" + k, v) },
     setTitle: t => { win.querySelector(".wt").textContent = t; },
     notify: (title, body) => notify(title, body),
+    day: d => ({ holidays: holidayList(d).filter(x => x[0] !== "f").map(x => x[1]), birthday: birthdayIn(d) === 0 }),
     sys: { // what the Terminal (and other native apps) can do in the OS
       files: () => fmeta().filter(f => !isVx(f.id)).map(f => ({ ...f })), folders: () => folders().filter(f => !isVx(f.id)).map(f => ({ ...f })), // a running .vexe's in-memory files are not real files, apps never see them
       read: async id => { const b = await dbGet(id, "files"); return b ? await b.text() : null; },
@@ -1673,7 +1676,7 @@ async function loadSys2() {
     try { const l = (await SYS_LISTS[h]()).filter(x => !x.path.split("/").some(s => s[0] === ".")); if (l.length) return sysTree = l; } catch { /* try the other list */ }
   }
   { // offline or rate-limited: show the files we know about
-    sysTree = ["index.html", "upd.txt", "apps/notes.js", "apps/gallery.js", "apps/calculator.js", "apps/clock.js", "apps/Terminal/terminal.js", "assets/sounds/mouseclick.wav", "assets/sounds/keyclick.wav", "languages/list.json", "languages/python.js", "languages/javascript.js", "languages/git.js"].map(p => ({ path: p, size: 0 }));
+    sysTree = ["index.html", "upd.txt", "apps/notes.js", "apps/gallery.js", "apps/calculator.js", "apps/clock.js", "apps/calendar.js", "apps/Terminal/terminal.js", "assets/sounds/mouseclick.wav", "assets/sounds/keyclick.wav", "languages/list.json", "languages/python.js", "languages/javascript.js", "languages/git.js"].map(p => ({ path: p, size: 0 }));
   }
   return sysTree;
 }
@@ -5495,10 +5498,22 @@ async function vshEdit(root, os, id) {
 const unsavedWins = () => [...wins.values()].filter(w => w.el.querySelector(".wt").textContent.startsWith("*")); // apps mark unsaved work with a leading *
 const unsavedMsg = (l, verb) => `These have unsaved changes:\n${l.map(w => "• " + w.el.querySelector(".wt").textContent.replace(/^\*/, "")).join("\n")}\n\n${verb} anyway? Unsaved changes will be lost.`;
 
+// Calendar reminders: shown by the OS so they work with the Calendar window closed (an event with no time: 9:00)
+function calRemind() {
+  if (document.querySelector(".lock.full")) return; // wait for the unlock, or the pop-up is missed
+  const n = new Date(), two = v => String(v).padStart(2, "0");
+  const day = `${n.getFullYear()}-${two(n.getMonth() + 1)}-${two(n.getDate())}`, now = two(n.getHours()) + ":" + two(n.getMinutes());
+  const f = LS("calFired", {}), done = f.day === day ? f.ids : [];
+  const due = LS("app_Calendar_events", []).filter(e => e.date === day && (e.time || "09:00") <= now && !done.includes(e.id));
+  if (!due.length) return;
+  due.forEach(e => notify("Reminder: " + e.title, e.time ? "Today at " + e.time : "Today", () => { const a = catalog.find(x => x.name === "Calendar"); if (a) openApp(a); }));
+  save("calFired", { day, ids: [...done, ...due.map(e => e.id)] });
+}
 async function softRestart() { // closes everything and boots again without reloading, so about:blank survives
   if (window.__VM) { try { parent.postMessage({ vus: "vm-restart" }, "*"); } catch {} return; } // inside the VM the manager window rebuilds it from the saved edits
   const dirty = unsavedWins();
   if (dirty.length && await winDialog(unsavedMsg(dirty, "Restart"), [["Restart anyway", "y", "danger"], ["Cancel", false]]) !== "y") return;
+  const kept = winsOn() ? snapshotWins() : null;
   [...wins.keys()].forEach(id => closeWin(id, true));
   toggleStart(false); hideFly(); $("#ctx").style.display = "none"; $("#toasts").innerHTML = "";
   clip = null; deskHidden = null; launchQ.length = 0; bypassLimit = false; notes.length = 0; renderBell(); osLatest = null; vshRunning.clear();
@@ -5506,7 +5521,7 @@ async function softRestart() { // closes everything and boots again without relo
   b.innerHTML = `<div class="win-logo"><i></i><i></i><i></i><i></i></div><div class="spin"></div><div id="bootTitle">${esc(getSettings().site)}</div>`;
   document.body.appendChild(b);
   await new Promise(r => setTimeout(r, 1500));
-  applyTheme(); renderPins(); autoUpdate(); checkOsUpdate(); lockNow(); runStartup();
+  applyTheme(); renderPins(); autoUpdate(); checkOsUpdate(); if (kept) restoreWins(kept); lockNow(); runStartup();
   b.classList.add("hide"); setTimeout(() => b.remove(), 550);
 }
 
@@ -5730,7 +5745,7 @@ Promise.all([Promise.race([bootWork().catch(() => false), new Promise(r => setTi
     if (ok) save("seeded", true);
   }
   renderIcons(); renderPins();
-  const upd = !!sessionStorage.getItem("vos_restore"); let resumed = upd; if (upd) restoreWins(); else resumed = reopenWins(); winsReady = true; winSaveSoon(); autoUpdate(false, upd); remindUpdates(); setTimeout(remindBackup, 4000); /* (a little later, so the lock screen is already up and the reminder waits for it) */ setTimeout(keepStartup, 6000); checkOsUpdate(); if (!resumed) runStartup(); // background; skipped when auto update is off
+  const upd = !!sessionStorage.getItem("vos_restore"); let resumed = upd; if (upd) restoreWins(); else resumed = reopenWins(); winsReady = true; winSaveSoon(); setTimeout(calRemind, 5000); setInterval(calRemind, 30000); autoUpdate(false, upd); remindUpdates(); setTimeout(remindBackup, 4000); /* (a little later, so the lock screen is already up and the reminder waits for it) */ setTimeout(keepStartup, 6000); checkOsUpdate(); if (!resumed) runStartup(); // background; skipped when auto update is off
   if (sessionStorage.getItem("vos_ok")) sessionStorage.removeItem("vos_ok"); else lockNow();
   $("#boot").classList.add("hide");
   setTimeout(() => $("#boot").remove(), 550);
