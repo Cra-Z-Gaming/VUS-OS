@@ -413,7 +413,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.16.2026 3:20 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.16.2026 9:24 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -632,7 +632,7 @@ function holdDrag(e, move, end) {
   const up = ev => { if (ev.pointerId === id) stop(); };
   const cancel = ev => { if (ev.pointerId === id && ev.pointerType !== "mouse") stop(); }; // a mouse "cancel" only means the browser tried to start a text or image drag; that is blocked below
   const nope = ev => ev.preventDefault(), esc = ev => { if (ev.key === "Escape") stop(); };
-  const L = [["pointermove", mv], ["pointerup", up], ["pointercancel", cancel], ["mouseup", stop], ["blur", stop], ["keydown", esc], ["dragstart", nope], ["selectstart", nope]];
+  const L = [["pointermove", mv], ["pointerup", up], ["pointercancel", cancel], ["mouseup", stop], ["blur", ev => { if (ev.target === window) stop(); }] /* only the window losing focus: a text box losing it when the title bar is pressed must not end the drag */, ["keydown", esc], ["dragstart", nope], ["selectstart", nope]];
   for (const [t, f] of L) window.addEventListener(t, f, true);
   try { src.setPointerCapture(id); } catch { /* the window listeners and the shield keep it going anyway */ }
 }
@@ -5499,14 +5499,17 @@ const unsavedWins = () => [...wins.values()].filter(w => w.el.querySelector(".wt
 const unsavedMsg = (l, verb) => `These have unsaved changes:\n${l.map(w => "• " + w.el.querySelector(".wt").textContent.replace(/^\*/, "")).join("\n")}\n\n${verb} anyway? Unsaved changes will be lost.`;
 
 // Calendar reminders: shown by the OS so they work with the Calendar window closed (an event with no time: 9:00)
+const CAL_LATE = 30; // minutes: a timed event that is later than this is marked as shown without a pop-up (the OS was closed, or the event was added for a time that had passed)
 function calRemind() {
   if (document.querySelector(".lock.full")) return; // wait for the unlock, or the pop-up is missed
   const n = new Date(), two = v => String(v).padStart(2, "0");
   const day = `${n.getFullYear()}-${two(n.getMonth() + 1)}-${two(n.getDate())}`, now = two(n.getHours()) + ":" + two(n.getMinutes());
-  const f = LS("calFired", {}), done = f.day === day ? f.ids : [];
-  const due = LS("app_Calendar_events", []).filter(e => e.date === day && (e.time || "09:00") <= now && !done.includes(e.id));
+  const f = LS("calFired", {}), done = f && f.day === day && Array.isArray(f.ids) ? f.ids : [], all = LS("app_Calendar_events", []);
+  const mins = t => { const m = /^(\d{2}):(\d{2})$/.exec(t); return m ? +m[1] * 60 + +m[2] : null; }, at = n.getHours() * 60 + n.getMinutes();
+  const due = (Array.isArray(all) ? all : []).filter(e => e && typeof e === "object" && typeof e.id === "string" && e.id && typeof e.title === "string" && e.date === day && !done.includes(e.id) && (mins(e.time) ?? 540) <= at); // the saved list can come from a backup: an entry that is not a proper event is skipped, never an error
   if (!due.length) return;
-  due.forEach(e => notify("Reminder: " + e.title, e.time ? "Today at " + e.time : "Today", () => { const a = catalog.find(x => x.name === "Calendar"); if (a) openApp(a); }));
+  const open = () => { const a = catalog.find(x => x.name === "Calendar"); if (a) openApp(a); };
+  due.filter(e => mins(e.time) === null || at - mins(e.time) <= CAL_LATE).forEach(e => notify("Reminder: " + e.title, mins(e.time) !== null ? "Today at " + e.time : "Today", open));
   save("calFired", { day, ids: [...done, ...due.map(e => e.id)] });
 }
 async function softRestart() { // closes everything and boots again without reloading, so about:blank survives

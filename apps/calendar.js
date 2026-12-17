@@ -9,7 +9,12 @@ const noon = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d; };
 export default {
   open(root, os) {
     let sel = noon();
-    const events = () => os.storage.get("events", []);
+    // the saved list can come from a backup file, so anything that is not a proper event is left out (the next save drops it for good)
+    const events = () => {
+      const v = os.storage.get("events", []);
+      return (Array.isArray(v) ? v : []).filter(e => e && typeof e === "object" && typeof e.id === "string" && e.id && typeof e.title === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.date))
+        .map(e => ({ ...e, time: /^\d{2}:\d{2}$/.test(e.time) ? e.time : "" }));
+    };
     root.innerHTML = `<style>
 .cal{height:100%;overflow:auto;padding:10px;box-sizing:border-box;background:var(--el);color:var(--fg);font:13px 'Segoe UI',system-ui,sans-serif}
 .cal button,.cal input{font:inherit;color:var(--fg);background:rgba(128,128,128,.12);border:1px solid var(--bd);padding:5px 8px}
@@ -33,7 +38,7 @@ export default {
       box.innerHTML = `<div class="cal-h"><b>${sel.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</b><button data-a="prev">‹</button><button data-a="today">Today</button><button data-a="next">›</button></div><div class="cal-g">${cells}</div><b>${sel.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</b>` +
         [...(x.birthday ? ["Happy birthday!"] : []), ...x.holidays].map(h => `<div class="cal-e">${esc(h)}</div>`).join("") +
         list.map(e => `<div class="cal-e"><span>${esc(e.time || "All day")} · ${esc(e.title)}</span><button data-del="${esc(e.id)}">Delete</button></div>`).join("") +
-        `<div class="cal-f"><input name="t" maxlength="100" placeholder="New event"><input name="h" type="time"><button data-a="add">Add</button></div><small>Reminders show while VUS-OS is open. Events with no time remind at 9:00.</small>`;
+        `<div class="cal-f"><input name="t" maxlength="100" placeholder="New event"><input name="h" type="time"><button data-a="add">Add</button></div><small>Reminders show while VUS-OS is open. A timed event still rings up to 30 minutes late, and an event with no time reminds at 9:00.</small>`;
     };
     const add = () => {
       const title = box.querySelector("[name=t]").value.trim();

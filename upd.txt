@@ -1,3 +1,8 @@
+12.16.2026 9:24 PM
+- Calendar: a reminder for a timed event that is more than 30 minutes late is no longer shown. Before, opening VUS-OS in the evening showed every reminder from earlier that day at once, and adding an event for a time that had already passed rang straight away. An event with no time still reminds once on its day, any time after 9:00.
+- Calendar: damaged saved events (for example from a broken backup file) no longer stop the reminders or leave the Calendar window empty. The damaged entries are skipped.
+- Dragging a window by its title bar now works on the first press even when you were just typing in a text box.
+
 12.16.2026 3:20 PM
 - New built-in app, Calendar: month view with holidays and your birthday, your own events (with or without a time), and reminders while VUS-OS is open. Events are included in backups.
 - Restart now brings your windows back too (when "Reopen windows after a reload" is on).

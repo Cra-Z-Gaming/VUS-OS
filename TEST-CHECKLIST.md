@@ -58,7 +58,7 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 - [ ] VUS Scratch (its branch is `develop`, so its link has `@develop`) opens too. If any app shows a failed jsDelivr request followed by a raw.githubusercontent.com request, the fallback worked but jsDelivr could not give that file. Tell Claude which app it was.
 - [ ] DevTools > Network > right-click `cdn.jsdelivr.net` > Block request domain. Open an app that is not saved yet: it still opens (after the jsDelivr request fails, the file comes from raw.githubusercontent.com). If jsDelivr is silent instead of refusing, the app opens after about 10 seconds.
 - [ ] Open Updates and check for updates: no errors. Installed apps, pins, icon spots and custom icons are all still there.
-- [ ] Google Meet and Zoom still open in a new tab. Notes, Terminal, Gallery, Calculator and Clock still load from raw.githubusercontent.com (not jsDelivr).
+- [ ] Google Meet and Zoom still open in a new tab. Notes, Terminal, Gallery, Calculator, Clock and Calendar still load from raw.githubusercontent.com (not jsDelivr).
 - [ ] Put `"cdn": false` on one app's entry in apps.json: that app is then fetched only from raw.githubusercontent.com.
 
 ## 10. New on 12.8.2026 9:42 PM (GitHub or jsDelivr, whichever answers). Push index.html, upd.txt, apps/Terminal/terminal.js and languages/git.js first
@@ -164,3 +164,32 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 3. Switch to another Settings page and back, or open Settings again: nothing asks the browser again by itself (only a start and the button do).
 4. Guest mode: the line is not shown and nothing is asked.
 5. Look at the line in the dark and the light theme.
+
+## 22. New on 12.16.2026 2:12 PM (storage sizes). Already pushed
+1. Settings > Storage & backup: the first block lists "Whole site", then "Your files", "Recycle Bin", "Saved apps", "Everything else (games, other pages)" and "Small saved settings, counted separately". The parts add up to the Whole site number (that number is Chrome's own estimate, so a few KB off is normal). Delete a file so it goes to the Recycle Bin and open the page again: only the Recycle Bin line grows.
+2. Settings > Storage & backup > Export...: under the tick boxes a line says "Rough size: ... of files and app copies" and that Recycle Bin items are not included. Tick and untick Files and Apps: the number changes. Saves from games and other pages, and downloaded songs, are not in it (the line says so).
+
+## 23. New on 12.16.2026 3:01 PM (Settings search). Already pushed
+1. Open Settings: a search box sits above the page list. Type "sound": the results show lines with the page name under each. Click one: that page opens, scrolls to the setting and outlines it for about 2 seconds.
+2. Type "backup export": press Enter: the first result opens. Type "zzz": it says "No settings match."
+3. Press Esc in the box: the search clears and the page you were on shows. Clicking a page in the list clears the box too.
+4. Look at the box and the results in the dark and the light theme.
+
+## 24. New on 12.16.2026 3:01 PM (reopen windows) and 3:20 PM (Restart). Already pushed
+1. Settings > System > Multitasking: "Reopen windows after a reload" is on. Open File Explorer, Settings and Notes, move and resize one, minimize one, maximize one. Press F5: the same windows come back in the same places, sizes and states.
+2. Close the tab and open VUS-OS again: the windows come back too.
+3. The case only real Chrome can show: open chrome://discards in a second tab, press Urgent Discard next to the VUS-OS tab, then click the VUS-OS tab. The page reloads and the windows come back.
+4. Turn the switch off and press F5: no windows. Turn it on again: they are saved at once.
+5. Text you had not saved (for example in Notes) is not kept. That is expected.
+6. Guest mode: the switch is not in Settings and no windows come back.
+7. Restart VUS-OS from the Start menu: the windows come back after the boot screen. After an OS update the windows still come back too.
+
+## 25. Calendar (3:20 PM) and the fixes of 12.16.2026 9:24 PM. Push index.html, apps/calendar.js and upd.txt first
+1. App Store > Tools: Calendar is listed. Install it: the icon shows on the desktop. Open it: a month grid with today marked, and the buttons previous, Today and next.
+2. Click Dec 25 (or Jan 1): the line under the date says Merry Christmas! (Happy New Year!). Set your birthday in Settings > User: that day says "Happy birthday!" and its number is coloured like a holiday.
+3. Type an event, pick a time (or none), press Add: it shows in the list for that day and the date gets a dot. Delete removes it.
+4. Add an event two minutes from now, close the Calendar window and wait: a notice "Reminder: ..." shows within 30 seconds of that time. Click it: the Calendar opens. It does not show again.
+5. New: add an event for a time more than 30 minutes ago: no notice. Add one with no time: one notice, any time after 9:00. Add one a few minutes ago: it still rings once.
+6. Backup: Export with "Save most apps data" ticked, delete the event, Import and choose Merge: the event is back.
+7. New: click inside a text box (for example the Settings search box), then drag another window by its title bar: it moves on the first press (before, the first press did nothing).
+8. Look at the Calendar in the dark and the light theme.
