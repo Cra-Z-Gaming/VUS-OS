@@ -1,3 +1,14 @@
+12.18.2026 5:06 PM
+- Calendar is much bigger now. Month, Week, Day, Year and Agenda views (the buttons at the top), a search box that looks through every year, and a "Go to" box (click the month name) where you type any month and year, from year 1 up to year 270000.
+- Add an event on any day, at any hour and minute. Click "+ New event", double-click a day, click an empty spot in the Week or Day view, press N, or type in the quick-add box next to the day (for example "Dentist 3pm"). There is no limit on how many events you add or how long their text is.
+- Click an event to edit it. You can change the title, notes, date, times, colour and repeat, or press Duplicate or Delete. Deleting gives an Undo bar. You can also drag a one-day event to another day in the month view.
+- Events can last several days (set "Ends on another day") and can repeat every day, every weekday, every week, every month or every year, or custom: every 2 weeks on Mon and Wed, until a date, or a number of times. Deleting one day of a repeating event leaves out just that day.
+- Notifications: every event can have as many as you like, each "X minutes, hours, days or weeks before it starts" (0 = at the start). An all-day event notifies at 9:00. They show while VUS-OS is open, even with the Calendar window closed, and clicking one opens the Calendar on that day.
+- Changed: an event you save after its notification time has already passed no longer rings for that time (before, adding an event a few minutes late rang straight away). Events you made with the old Calendar keep working and keep their notification.
+- Calendar settings (the gear button): week starts on Monday, week numbers, holidays on or off. The last view you used is remembered. Events and settings are part of backups.
+- Keyboard: arrows move the day, PageUp and PageDown change month, T goes to today, N makes a new event, Enter opens the day, Esc closes.
+- The Calendar window opens bigger now. It needs this version of VUS-OS (the old one shows a message asking you to update).
+
 12.17.2026 2:11 PM
 - New: Settings > Accessibility (a new page in the list; the Settings search finds it too) with four options. Text size: Small, Normal, Large, Larger or Largest (85% to 150%). It makes the text bigger or smaller in VUS-OS and in its apps, also in apps you open later, and it is saved. Pictures are not changed, and pages that open inside a frame (games, programs in a VM) keep their own text. For everything bigger, press Ctrl and + in the browser.
 - Settings > Accessibility > Animations: "Match my device" (the default: it follows the reduce-motion setting of your computer), "Reduce them" (windows and menus stop sliding and fading) or "Keep them".

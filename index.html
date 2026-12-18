@@ -430,7 +430,7 @@ input,select,button,textarea{font-size:13.33px} /* the browser's own size, writt
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.17.2026 2:11 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.18.2026 5:06 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -440,7 +440,7 @@ const NATIVE = [
   { name: "Gallery", url: OS_REPO + "apps/gallery.js", desc: "Photos, videos and music from your Files", icon: "svg:gallery", color: "violet", category: "tools", type: "native" },
   { name: "Calculator", url: OS_REPO + "apps/calculator.js", desc: "Standard and scientific calculator with history", icon: "svg:calculator", color: "blue", category: "tools", type: "native" },
   { name: "Clock", url: OS_REPO + "apps/clock.js", desc: "World clocks, timer, stopwatch and alarms", icon: "svg:clock", color: "cyan", category: "tools", type: "native" },
-  { name: "Calendar", url: OS_REPO + "apps/calendar.js", desc: "Month view, holidays, your events and reminders", icon: "svg:calendar", color: "blue", category: "tools", type: "native" }
+  { name: "Calendar", url: OS_REPO + "apps/calendar.js", desc: "Month, week, day, year and agenda views, repeating events, notifications and holidays", icon: "svg:calendar", color: "blue", category: "tools", type: "native", w: 980, h: 660 }
 ];
 const SEED = ["Notes", "VUS Launcher"]; // installed on first run
 // "What's new" is read from upd.txt in the OS repo (newest version at the top).
@@ -821,6 +821,7 @@ function makeOS(app, win) {
     setTitle: t => { win.querySelector(".wt").textContent = t; },
     notify: (title, body) => notify(title, body),
     day: d => ({ holidays: holidayList(d).filter(x => x[0] !== "f").map(x => x[1]), birthday: birthdayIn(d) === 0 }),
+    cal: { from: calFrom, parts: calParts, str: calStr, dn: calDn, min: calMin, today: calToday, fmt: calFmt, date: calDate, norm: calEv, occurs: calOccurs, spread: calSpread, colors: CAL_COLORS, maxYear: CAL_MAXY }, // dates, repeats and colours for the Calendar app
     sys: { // what the Terminal (and other native apps) can do in the OS
       files: () => fmeta().filter(f => !isVx(f.id)).map(f => ({ ...f })), folders: () => folders().filter(f => !isVx(f.id)).map(f => ({ ...f })), // a running .vexe's in-memory files are not real files, apps never see them
       read: async id => { const b = await dbGet(id, "files"); return b ? await b.text() : null; },
@@ -3474,7 +3475,7 @@ const WHATSNEW = { builtin: 1, single: 1, name: "What's new", icon: "svg:info", 
   root.innerHTML = `<div class="pad"><h2>What's new</h2><p style="font-size:12px;color:var(--mute)">You have Version-${esc(OS_VERSION)}</p>` + (list.length ? list.map(e => { const t = verTime(e.v), tag = t === me ? "Installed" : t > me ? "Newer than yours" : ""; return `<div style="border-top:1px solid var(--bd);padding-top:10px"><b>Version-${esc(e.v)}</b>${tag ? ` <span style="font-size:11px;color:var(--ac2)">${tag}</span>` : ""}${e.notes.map(n => `<p style="font-size:13px;margin-top:4px">• ${esc(n)}</p>`).join("")}</div>`; }).join("") : '<p style="font-size:13px">The update log could not be loaded. Connect to the internet once and it will be saved for offline use.</p>') + "</div>";
 }};
 const CURSOR_DEFAULTS = { cursorMode: "default", cursorColor: "#ffffff", cursorSize: 24, cursorImg: "", cursorHot: "tl", cirR: 12, cirFill: "#ffffff", cirNoFill: false, cirAlpha: 100, cirW: 2, cirStroke: "#000000", cirNoStroke: false, chUp: true, chDown: true, chLeft: true, chRight: true, chW: 2, chLen: 14, chGap: 0, chColor: "#ffffff", chOutline: true }; // Settings > Cursor. "default" = the normal cursor, so new users see no change
-const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, reopenWins: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, textScale: 100, motion: "auto", contrast: false, focusRing: true, dnd: false, showIcons: true, askMulti: true, sndMouse: true, sndKey: true, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
+const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, reopenWins: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, textScale: 100, motion: "auto", contrast: false, focusRing: true, dnd: false, showIcons: true, askMulti: true, sndMouse: false, sndKey: false, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
 // ----- Click and key sounds: one mouse click sound and one key sound. The two files (assets/sounds/mouseclick.wav and assets/sounds/keyclick.wav in the repo, listed in C:\System; to change a sound, replace the file under the same name and change OS_VERSION, because the OS only downloads them again after an update) are fetched once and kept in the OS, so they work offline; until then a built-in beep plays. The pitch changes a little on every play so it doesn't sound repetitive. Settings > Cursor: on / off, volume and your own sound for each -----
 const SND_FILES = { mouse: "assets/sounds/mouseclick.wav", key: "assets/sounds/keyclick.wav" }, SND_MAXSEC = 3, SND_MAXBYTES = 1.5e6;
 const sndK = k => k === "mouse" ? { on: "sndMouse", vol: "sndMouseVol", cus: "sndMouseCus" } : { on: "sndKey", vol: "sndKeyVol", cus: "sndKeyCus" };
@@ -5552,19 +5553,100 @@ async function vshEdit(root, os, id) {
 const unsavedWins = () => [...wins.values()].filter(w => w.el.querySelector(".wt").textContent.startsWith("*")); // apps mark unsaved work with a leading *
 const unsavedMsg = (l, verb) => `These have unsaved changes:\n${l.map(w => "• " + w.el.querySelector(".wt").textContent.replace(/^\*/, "")).join("\n")}\n\n${verb} anyway? Unsaved changes will be lost.`;
 
-// Calendar reminders: shown by the OS so they work with the Calendar window closed (an event with no time: 9:00)
-const CAL_LATE = 30; // minutes: a timed event that is later than this is marked as shown without a pop-up (the OS was closed, or the event was added for a time that had passed)
+// ===================== CALENDAR: dates, repeats and reminders =====================
+// Dates here are "day numbers": whole days counted from 1970-01-01 (no clock inside, so a daylight-saving change never moves a day), and any year from 1 to 270000 works. Saved entries keep the date as text, "YYYY-MM-DD".
+// A saved entry (the list is app_Calendar_events): { id, title, notes, date, time ("" = all day), end ("" = none), len (extra days, 0 = one day), color, rep: { n, u: "d"|"w"|"m"|"y", wd: [0 to 6] (weeks only), until: "YYYY-MM-DD" or none, count: 0 = forever }, skip: [days left out], rem: [minutes before the start, any number of them] (missing = at the start), made: when it was last saved }
+// The Calendar app gets all of this through os.cal (see makeOS). The reminders are shown here, by the OS, so they work with the Calendar window closed.
+const CAL_MAXY = 270000, CAL_COLORS = ["blue", "green", "red", "orange", "purple", "pink", "teal", "gray"];
+const calFrom = (y, m, d) => { const t = new Date(0); t.setUTCFullYear(y, m, d); return Math.round(t.getTime() / 864e5); }; // month 0 to 11; a day or month that is too big rolls on (January 32 is February 1)
+const calParts = n => { const t = new Date(n * 864e5); return { y: t.getUTCFullYear(), m: t.getUTCMonth(), d: t.getUTCDate(), wd: t.getUTCDay() }; };
+const calStr = n => { const p = calParts(n); return String(p.y).padStart(4, "0") + "-" + String(p.m + 1).padStart(2, "0") + "-" + String(p.d).padStart(2, "0"); };
+const calDn = s => { const m = /^(\d{4,6})-(\d{2})-(\d{2})$/.exec(String(s)); if (!m) return null; const y = +m[1], mo = +m[2], d = +m[3]; if (y < 1 || y > CAL_MAXY || mo < 1 || mo > 12 || d < 1 || d > 31) return null; const n = calFrom(y, mo - 1, d); return calParts(n).d === d ? n : null; }; // null for a date that does not exist, such as February 30
+const calMin = t => { const m = /^(\d{2}):(\d{2})$/.exec(String(t)); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; }; // "15:30" -> minutes since midnight
+const calToday = () => { const n = new Date(); return calFrom(n.getFullYear(), n.getMonth(), n.getDate()); };
+const calFmt = t => { const m = calMin(t); if (m === null) return ""; if (getSettings().hour24) return t; const h = Math.floor(m / 60); return (h % 12 || 12) + ":" + String(m % 60).padStart(2, "0") + " " + (h < 12 ? "AM" : "PM"); };
+const calDate = (n, o) => { const p = calParts(n), t = new Date(2000, 0, 1, 12); t.setFullYear(p.y, p.m, p.d); return t.toLocaleDateString("en-US", o || { weekday: "short", month: "short", day: "numeric", year: "numeric" }); };
+function calEv(r) { // a clean copy of a saved entry, or null when it is not a proper entry (a backup file can bring anything, so nothing is trusted)
+  if (!r || typeof r !== "object" || typeof r.id !== "string" || !r.id || typeof r.title !== "string") return null;
+  const s = calDn(r.date); if (s === null) return null;
+  const e = { id: r.id, title: r.title, notes: typeof r.notes === "string" ? r.notes : "", s, date: r.date, time: calMin(r.time) !== null ? r.time : "", end: calMin(r.end) !== null ? r.end : "", len: Number.isInteger(r.len) && r.len > 0 ? Math.min(r.len, 36500) : 0, color: CAL_COLORS.includes(r.color) ? r.color : "blue", made: Number.isFinite(r.made) ? r.made : 0, hasRem: Array.isArray(r.rem), rep: null, skip: new Set() };
+  e.rem = Array.isArray(r.rem) ? [...new Set(r.rem.filter(x => Number.isInteger(x) && x >= 0 && x <= 5256000))].sort((a, b) => a - b) : [0]; // an old entry with no list reminds at its start, as before
+  if (r.rep && typeof r.rep === "object" && ["d", "w", "m", "y"].includes(r.rep.u)) {
+    const u = r.rep.u;
+    e.rep = { n: Number.isInteger(r.rep.n) && r.rep.n >= 1 ? Math.min(r.rep.n, 10000) : 1, u, wd: u === "w" && Array.isArray(r.rep.wd) ? [...new Set(r.rep.wd.filter(x => Number.isInteger(x) && x >= 0 && x <= 6))].sort((a, b) => a - b) : [], until: r.rep.until ? calDn(r.rep.until) : null, count: Number.isInteger(r.rep.count) && r.rep.count > 0 ? Math.min(r.rep.count, 100000) : 0 };
+  }
+  if (Array.isArray(r.skip)) for (const d of r.skip) { const n = calDn(d); if (n !== null) e.skip.add(n); }
+  return e;
+}
+function calOccurs(e, a, b) { // the days an entry STARTS on, from day a to day b (day numbers), oldest first
+  const out = [], s = e.s, r = e.rep, LIM = 99e6;
+  if (b > LIM) b = LIM;
+  if (a < s) a = s;
+  if (b < a) return out;
+  const add = d => { if (!e.skip.has(d)) out.push(d); };
+  if (!r) { if (s >= a && s <= b) add(s); return out; }
+  const last = r.until !== null && r.until < b ? r.until : b; if (last < a) return out;
+  const cap = r.count || Infinity, n = r.n;
+  if (r.u === "d" || (r.u === "w" && !r.wd.length)) { // every n days, or every n weeks on the same weekday
+    const step = r.u === "d" ? n : 7 * n;
+    for (let k = Math.max(0, Math.ceil((a - s) / step)); k < cap; k++) { const d = s + k * step; if (d > last) break; add(d); if (out.length >= 50000) break; }
+  } else if (r.u === "w") { // chosen weekdays, in every n-th week
+    const w0 = s - calParts(s).wd; let seen = 0; // w0 = the Sunday that starts the first week
+    for (let k = r.count ? 0 : Math.max(0, Math.floor((a - w0) / (7 * n)) - 1); ; k++) {
+      const ws = w0 + 7 * n * k; if (ws > last) break;
+      for (const wd of r.wd) { const d = ws + wd; if (d < s) continue; if (d > last) break; if (r.count && ++seen > r.count) return out; if (d >= a) add(d); }
+      if (out.length >= 50000) break;
+    }
+  } else { // every n months or years, on the same day of the month (a 31st in a short month becomes its last day, February 29 becomes February 28)
+    const p = calParts(s), mi0 = p.y * 12 + p.m, stepM = r.u === "m" ? n : 12 * n, pa = calParts(a);
+    for (let k = Math.max(0, Math.floor((pa.y * 12 + pa.m - mi0) / stepM) - 1); k < cap; k++) {
+      const mi = mi0 + k * stepM, y = Math.floor(mi / 12), m = mi - y * 12; if (y > CAL_MAXY + 5) break;
+      const d = calFrom(y, m, Math.min(p.d, calFrom(y, m + 1, 1) - calFrom(y, m, 1))); if (d > last) break; if (d >= a) add(d); if (out.length >= 50000) break;
+    }
+  }
+  return out;
+}
+function calSpread(list, a, b) { // day number -> [{ e, s (the day it started), i (0 = first day), last }] for every day from a to b
+  const map = new Map();
+  for (const e of list) for (const s of calOccurs(e, a - e.len, b)) for (let i = 0; i <= e.len; i++) { const d = s + i; if (d < a || d > b) continue; if (!map.has(d)) map.set(d, []); map.get(d).push({ e, s, i, last: i === e.len }); }
+  return map;
+}
+const CAL_LATE = 30; // minutes: a timed reminder is still shown up to 30 minutes after the start (the OS may have been closed). An earlier one is shown late only while the event has not started yet; an all-day event reminds any time after 9:00 that day
 function calRemind() {
   if (document.querySelector(".lock.full")) return; // wait for the unlock, or the pop-up is missed
-  const n = new Date(), two = v => String(v).padStart(2, "0");
-  const day = `${n.getFullYear()}-${two(n.getMonth() + 1)}-${two(n.getDate())}`, now = two(n.getHours()) + ":" + two(n.getMinutes());
-  const f = LS("calFired", {}), done = f && f.day === day && Array.isArray(f.ids) ? f.ids : [], all = LS("app_Calendar_events", []);
-  const mins = t => { const m = /^(\d{2}):(\d{2})$/.exec(t); return m ? +m[1] * 60 + +m[2] : null; }, at = n.getHours() * 60 + n.getMinutes();
-  const due = (Array.isArray(all) ? all : []).filter(e => e && typeof e === "object" && typeof e.id === "string" && e.id && typeof e.title === "string" && e.date === day && !done.includes(e.id) && (mins(e.time) ?? 540) <= at); // the saved list can come from a backup: an entry that is not a proper event is skipped, never an error
+  const raw = LS("app_Calendar_events", []); if (!Array.isArray(raw) || !raw.length) return;
+  const n = new Date(), today = calToday(), nowAbs = today * 1440 + n.getHours() * 60 + n.getMinutes();
+  const absOf = t => { const d = new Date(t); return calFrom(d.getFullYear(), d.getMonth(), d.getDate()) * 1440 + d.getHours() * 60 + d.getMinutes(); };
+  let fired = LS("calFired2", {}); if (!fired || typeof fired !== "object" || Array.isArray(fired)) fired = {};
+  const old = LS("calFired", null), oldIds = old && old.day === calStr(today) && Array.isArray(old.ids) ? old.ids : []; // what the earlier version of the Calendar had shown today
+  let dirty = false; const due = [];
+  for (const k of Object.keys(fired)) if (!(fired[k] >= nowAbs)) { delete fired[k]; dirty = true; } // forget what is over
+  for (const r of raw) {
+    const e = calEv(r); if (!e || !e.rem.length) continue; // the list can come from a backup: anything that is not a proper entry is skipped, never an error
+    const tm = e.time ? calMin(e.time) : 540, grace = e.time ? CAL_LATE : 899, madeAbs = e.made ? absOf(e.made) : 0;
+    for (const rm of e.rem) for (const d of calOccurs(e, Math.ceil((nowAbs - grace - tm) / 1440), Math.floor((nowAbs + rm - tm) / 1440))) {
+      const start = d * 1440 + tm, fire = start - rm, key = e.id + "|" + start + "|" + rm;
+      if (fire > nowAbs || nowAbs > start + grace || fired[key]) continue;
+      fired[key] = start + grace; dirty = true;
+      if (e.made && fire < madeAbs) continue; // it was saved after its reminder time, so there is nothing to remind about
+      if (!e.hasRem && rm === 0 && d === today && oldIds.includes(e.id)) continue;
+      due.push({ e, d, start, fire, rm });
+    }
+  }
+  if (dirty) save("calFired2", fired);
   if (!due.length) return;
-  const open = () => { const a = catalog.find(x => x.name === "Calendar"); if (a) openApp(a); };
-  due.filter(e => mins(e.time) === null || at - mins(e.time) <= CAL_LATE).forEach(e => notify("Reminder: " + e.title, mins(e.time) !== null ? "Today at " + e.time : "Today", open));
-  save("calFired", { day, ids: [...done, ...due.map(e => e.id)] });
+  due.sort((x, y) => x.fire - y.fire);
+  const open = d => () => { // open the Calendar on that day (an open Calendar window is told to move there)
+    save("app_Calendar_goto", calStr(d)); window.dispatchEvent(new CustomEvent("cal-goto"));
+    const a = catalog.find(x => x.name === "Calendar"), w = a && [...wins.values()].find(x => x.app === a);
+    if (w) { w.el.classList.remove("min"); focus(w.id); } else if (a) openApp(a);
+  };
+  const dur = m => m < 90 ? m + " minute" + (m === 1 ? "" : "s") : m < 2880 ? Math.round(m / 60) + " hours" : Math.round(m / 1440) + " days";
+  due.slice(0, 4).forEach(x => {
+    const day = x.d === today ? "Today" : x.d === today + 1 ? "Tomorrow" : calDate(x.d), left = x.start - nowAbs;
+    notify("Reminder: " + (x.e.title || "(no title)"), x.e.time ? `${day} at ${calFmt(x.e.time)}` + (left > 0 ? " · in " + dur(left) : left < 0 ? " · started " + dur(-left) + " ago" : "") : `${day} (all day)` + (x.rm > 0 ? " · in " + dur(left) : ""), open(x.d));
+  });
+  if (due.length > 4) notify(`${due.length - 4} more reminders`, "Open the Calendar to see them", open(due[4].d));
 }
 async function softRestart() { // closes everything and boots again without reloading, so about:blank survives
   if (window.__VM) { try { parent.postMessage({ vus: "vm-restart" }, "*"); } catch {} return; } // inside the VM the manager window rebuilds it from the saved edits

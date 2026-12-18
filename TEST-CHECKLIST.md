@@ -184,12 +184,12 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 6. Guest mode: the switch is not in Settings and no windows come back.
 7. Restart VUS-OS from the Start menu: the windows come back after the boot screen. After an OS update the windows still come back too.
 
-## 25. Calendar (3:20 PM) and the fixes of 12.16.2026 9:24 PM. Push index.html, apps/calendar.js and upd.txt first
+## 25. Calendar (3:20 PM) and the fixes of 12.16.2026 9:24 PM. Push index.html, apps/calendar.js and upd.txt first (the Calendar was rebuilt on 12.18.2026 5:06 PM: items 1, 3 and 8 describe the old simple month grid and item 5 changed, use section 27 for the new one)
 1. App Store > Tools: Calendar is listed. Install it: the icon shows on the desktop. Open it: a month grid with today marked, and the buttons previous, Today and next.
 2. Click Dec 25 (or Jan 1): the line under the date says Merry Christmas! (Happy New Year!). Set your birthday in Settings > User: that day says "Happy birthday!" and its number is coloured like a holiday.
 3. Type an event, pick a time (or none), press Add: it shows in the list for that day and the date gets a dot. Delete removes it.
 4. Add an event two minutes from now, close the Calendar window and wait: a notice "Reminder: ..." shows within 30 seconds of that time. Click it: the Calendar opens. It does not show again.
-5. New: add an event for a time more than 30 minutes ago: no notice. Add one with no time: one notice, any time after 9:00. Add one a few minutes ago: it still rings once.
+5. New: add an event for a time more than 30 minutes ago: no notice. Add one with no time: one notice, any time after 9:00. (Changed on 12.18.2026 5:06 PM: an event saved after its notification time no longer rings for that time. See section 27, item 7.)
 6. Backup: Export with "Save most apps data" ticked, delete the event, Import and choose Merge: the event is back.
 7. New: click inside a text box (for example the Settings search box), then drag another window by its title bar: it moves on the first press (before, the first press did nothing).
 8. Look at the Calendar in the dark and the light theme.
@@ -203,3 +203,19 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 6. Click a button with the mouse: no thick outline shows (only keyboard use shows it). Turn "Clear outline..." off: Tab shows no thick outline.
 7. The outline colour is easy to see in the dark and the light theme.
 8. Backup: change the four options, Export (settings ticked), put them back to normal, Import and choose Replace: the four options come back.
+
+## 27. New on 12.18.2026 5:06 PM (bigger Calendar). Push index.html, apps/calendar.js and upd.txt together (the new Calendar needs the new index.html)
+1. Open the Calendar. The window is bigger. Buttons: previous, Today, next, the month name, Month / Week / Day / Year / Agenda, a search box, a gear, "+ New event". Click Week, Day, Year, Agenda: each draws. In the Week and Day views the hours run down the side and a red line marks now.
+2. Click the month name: a small box with Month and Year. Type 12345 and press Enter: "June 12345"-style month shows (any year from 1 to 270000 works; 0 or 270001 is refused). Click Today to come back.
+3. Click "+ New event". Type a title and notes (try a very long text), pick a date, untick All day and pick a start and end time. Save: the event shows on its day with its time. Click it: the editor opens with everything filled in. Change something, Save.
+4. In the editor try: Duplicate; Delete (an Undo bar shows for a few seconds, Undo brings it back); Ends on another day (a 3-day event shows on all 3 days).
+5. Repeats: choose Every weekday, then delete one of the days: "Only this day" leaves out just that day, "Every repeat" removes the entry. Try Custom (every 2 weeks, Mon and Wed, after 3 times).
+6. Notify me: add 3 notifications (0 minutes, 10 minutes, 1 day) to an event two minutes from now; the 10-minute one rings at once. Close the Calendar window. At the start time the "at the start" notice shows. Click a notice: the Calendar opens on that day. Untick Notify me on another event: it never rings. An all-day event rings at 9:00.
+7. An event you save after its reminder time does not ring for that time (for example one added for 5 minutes ago). One added for 10 minutes from now with "0 minutes" does ring at its time. (This replaces the "it still rings once" part of section 25, item 5.)
+8. Type in the quick-add box next to the day: "Lunch 12:30pm" (time 12:30), "Call at 9am", "Buy milk" (all day). Press Enter each time.
+9. Drag a one-day event from one day to another in the month view.
+10. Search: type part of a title or of the notes: events from every year are listed; click one to open it. Esc clears the search.
+11. Gear: "Week starts on Monday", "Show week numbers", "Show holidays". Close and reopen the Calendar: the settings and the last view are still there.
+12. Keyboard: click a day, then the arrow keys move the day, PageUp and PageDown change the month, T = today, N = new event, Enter = new event on that day, Esc closes the editor.
+13. Backup: Export (apps data ticked), delete an event, Import (Replace): the events, repeats and notifications are back. Events made with the old Calendar still show and keep their notification.
+14. Look at the Calendar in the dark and light theme, with High contrast, and with the text size at 130% or 150%. Make the window narrow: the day panel moves below the grid.
