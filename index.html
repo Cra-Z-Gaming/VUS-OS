@@ -386,6 +386,23 @@ html[data-tb=left] #flyout{right:auto;left:var(--tbv);bottom:0;max-height:100%;b
 html[data-tb=right] #flyout{right:var(--tbv);bottom:0;max-height:100%;border-right:0;border-bottom:1px solid #3a3a3a}
 html[data-tb=left] #toasts{right:auto;left:calc(var(--tbv) + 12px);bottom:12px}
 html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
+/* ----- Accessibility (Settings > Accessibility): less motion, a clear keyboard focus outline, high contrast ----- */
+html[data-motion=less] *,html[data-motion=less] *::before,html[data-motion=less] *::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important;scroll-behavior:auto!important}
+@media (prefers-reduced-motion:reduce){html[data-motion=auto] *,html[data-motion=auto] *::before,html[data-motion=auto] *::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important;scroll-behavior:auto!important}}
+html[data-ring=on] :focus-visible{outline:3px solid var(--ac2)!important;outline-offset:1px!important}
+html[data-ring=on] #taskbar :focus-visible{outline-offset:-3px!important}
+html[data-hc=on]{--bg:#000!important;--el:#000!important;--card:#000!important;--hover:#303030!important;--bd:#fff!important;--fg:#fff!important;--mute:#fff!important;--dim:#e6e6e6!important;--ac:#0057e7!important;--ac2:#ffe600!important;--danger:#ff6b6b!important}
+html[data-hc=on][data-theme=light]{--bg:#fff!important;--el:#fff!important;--card:#fff!important;--hover:#d6d6d6!important;--bd:#000!important;--fg:#000!important;--mute:#000!important;--dim:#1a1a1a!important;--ac:#0036a8!important;--ac2:#0036a8!important;--danger:#a00000!important}
+html[data-hc=on] .win{border:2px solid var(--fg)!important;box-shadow:none!important}
+html[data-hc=on] .bar,html[data-hc=on] .win.focus .bar{background:var(--bg)!important;color:var(--fg)!important;border-bottom:2px solid var(--fg)}
+html[data-hc=on] .bar button{color:var(--fg)!important}
+html[data-hc=on] #taskbar,html[data-hc=on] #start,html[data-hc=on] #flyout,html[data-hc=on] .dlgb,html[data-hc=on] .toast{background:var(--bg)!important;color:var(--fg)!important;border:2px solid var(--fg)!important;box-shadow:none!important;backdrop-filter:none!important}
+html[data-hc=on] button,html[data-hc=on] input,html[data-hc=on] select,html[data-hc=on] textarea{border-color:var(--fg)!important}
+html[data-hc=on][data-theme=light] .stc input,html[data-hc=on][data-theme=light] .stc select,html[data-hc=on][data-theme=light] .stc button,html[data-hc=on][data-theme=light] .stn .stq{background:#fff!important;color:#000!important}
+html[data-hc=on] .stc input,html[data-hc=on] .stc select,html[data-hc=on] .stc button{border-width:2px}
+html[data-hc=on] .stn div.on,html[data-hc=on] .icon.sel{outline:2px solid var(--ac2);outline-offset:-2px}
+html[data-big=on] #clock{line-height:1.05}
+input,select,button,textarea{font-size:13.33px} /* the browser's own size, written out so the text-size setting can scale boxes and buttons that have no size of their own */
 </style>
 </head>
 <body>
@@ -398,13 +415,13 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 <input type="file" id="upz" accept=".zip,application/zip" hidden>
 <div id="taskbar">
   <button id="startBtn" title="Start"><span class="win-logo"><i></i><i></i><i></i><i></i></span></button>
-  <div id="searchBtn"><svg viewBox="0 0 24 24" width="16" height="16" style="margin-right:10px;vertical-align:-3px"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="2"/></svg>Type here to search</div>
+  <div id="searchBtn" tabindex="0"><svg viewBox="0 0 24 24" width="16" height="16" style="margin-right:10px;vertical-align:-3px"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l6 6" stroke="currentColor" stroke-width="2"/></svg>Type here to search</div>
   
   <div id="pins"></div><div id="tasks"></div>
   <div id="tray"></div>
-  <div id="clock"><div id="ck1"></div><div id="ck2"></div></div>
-  <div id="bell" title="Notifications"></div>
-  <div id="showdesk" title="Show desktop"></div>
+  <div id="clock" tabindex="0"><div id="ck1"></div><div id="ck2"></div></div>
+  <div id="bell" title="Notifications" tabindex="0"></div>
+  <div id="showdesk" title="Show desktop" tabindex="0"></div>
 </div>
 <div id="flyout"></div><div id="toasts"></div>
 
@@ -413,7 +430,7 @@ html[data-tb=right] #toasts{right:calc(var(--tbv) + 12px);bottom:12px}
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.16.2026 9:24 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.17.2026 2:11 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -656,7 +673,7 @@ function openApp(app) {
     if (g && g.w >= 300 && g.h >= 200 && getSettings().rememberWin) { const D = $("#desktop"), off = [...wins.values()].filter(x => x.app === app).length * 26;
       Object.assign(el.style, { width: Math.min(g.w, D.clientWidth) + "px", height: Math.min(g.h, D.clientHeight) + "px", left: Math.max(0, Math.min(g.l + off, D.clientWidth - 80)) + "px", top: Math.max(0, Math.min(g.t + off, D.clientHeight - 32)) + "px" }); } }
   const task = document.createElement("div");
-  task.className = "task";
+  task.className = "task"; task.tabIndex = 0;
   task.innerHTML = glyph(app, 20) + `<span>${esc(app.name)}</span>`;
   task.dataset.name = app.name; task.title = tipOn() ? app.name : "";
   task.onclick = () => toggle(id); task.onauxclick = e => { if (e.button === 1) closeWin(id); }; // middle-click closes
@@ -727,7 +744,7 @@ function renderPins() {
   pk.map(k => catalog.find(a => key(a) === k)).filter(Boolean).forEach(a => {
     const ws = [...wins.values()].filter(w => w.app === a), b = document.createElement("div");
     b.className = "pin" + (ws.length ? " run" : "") + (ws.some(w => w.el.classList.contains("focus") && !w.el.classList.contains("min")) ? " active" : "");
-    b.title = a.name; b.innerHTML = glyph(a, 24);
+    b.title = a.name; b.tabIndex = 0; b.innerHTML = glyph(a, 24);
     b.dataset.k = key(a); b.onpointerdown = e => dragPin(b, e);
     b.onclick = () => { if (b._dragged) return; ws.length ? toggle(ws[ws.length - 1].id) : openApp(a); };
     b.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); ctx(e, [["Unpin from taskbar", () => togglePin(a)], ...(ws.length ? [["Close window", () => ws.forEach(w => closeWin(w.id))]] : [])]); };
@@ -3170,7 +3187,7 @@ const gitTokBox = () => { // the "GitHub token" part of Settings > System
         <p>Backups: the token goes into an export only when you turn on Passwords and logins there, and it is encrypted with your passphrase. The Languages and Git settings switch saves your Git name and email, never the token.</p>`;
 };
 const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings", color: "cyan", open(root) {
-  const NAV = [["home", "🏠", "Home"], ["user", "👤", "User"], ["lock", "🔒", "Lock screen"], ["person", "🎨", "Personalization"], ["widgets", "🧰", "Widgets"], ["cursor", "🖱️", "Cursor"], ["taskbar", "▬", "Taskbar"], ["apps", "🧩", "Apps"], ["time", "🕒", "Time & language"], ["storage", "💾", "Storage & backup"], ["system", "💻", "System"]];
+  const NAV = [["home", "🏠", "Home"], ["user", "👤", "User"], ["lock", "🔒", "Lock screen"], ["person", "🎨", "Personalization"], ["widgets", "🧰", "Widgets"], ["cursor", "🖱️", "Cursor"], ["taskbar", "▬", "Taskbar"], ["apps", "🧩", "Apps"], ["time", "🕒", "Time & language"], ["access", "👁️", "Accessibility"], ["storage", "💾", "Storage & backup"], ["system", "💻", "System"]];
   let page = settingsStart, bigAll = false, wTab = "desk", keepMsg = ""; settingsStart = "home"; settingsNav = p => { page = p; draw(); };
   root.innerHTML = '<div class="st"><div class="stn"><input class="stq" type="search" placeholder="Search settings" autocomplete="off"><nav></nav></div><div class="stc"></div></div>';
   const nav = root.querySelector(".stn nav"), box = root.querySelector(".stc"), q = root.querySelector(".stq"), SEL = "label,h3,button,p"; let hits = null;
@@ -3248,6 +3265,18 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     },
     apps: () => `<h2>Apps</h2><label>Update apps automatically<input type="checkbox" data-k="autoUpdate" ${getSettings().autoUpdate ? "checked" : ""}></label><p>On: saved apps are checked at startup and then every 6 hours. Off: you get a reminder once a week.</p><button data-act="upd">Open Updates</button>
       <h3>On the desktop</h3>${installed().map(k => catalog.find(a => key(a) === k)).filter(Boolean).map(a => `<div class="item row">${glyph(a, 28)}<div style="flex:1"><b>${esc(a.name)}</b></div><button data-act="rm" data-i="${esc(key(a))}">Remove</button></div>`).join("") || "<p>No apps on the desktop.</p>"}<h3>App icons</h3><p>Give any app your own picture. It shows on the desktop, taskbar, Start menu and in the window title.</p>${appIconRows()}`,
+    access: () => {
+      const s = getSettings();
+      return `<h2>Accessibility</h2>
+        <h3>Text size</h3><label>Text size<select data-k="textScale" data-n="1">${opts([[85, "Small (85%)"], [100, "Normal (100%)"], [115, "Large (115%)"], [130, "Larger (130%)"], [150, "Largest (150%)"]], s.textScale)}</select></label>
+        <p>Makes the text bigger or smaller in VUS-OS and its apps. Pages that open inside a frame, such as games, keep their own text. To make everything bigger, pictures too, press Ctrl and + in your browser (Ctrl and 0 sets it back).</p>
+        <h3>Motion</h3><label>Animations<select data-k="motion">${opts([["auto", "Match my device"], ["less", "Reduce them"], ["full", "Keep them"]], s.motion)}</select></label>
+        <p>Reduce stops windows from sliding and fading and the loading spinner from turning. "Match my device" follows the reduce-motion setting of your computer.</p>
+        <h3>Contrast</h3><label>High contrast<input type="checkbox" data-k="contrast" ${s.contrast ? "checked" : ""}></label>
+        <p>Pure black (white in the light theme) with bright text and thick outlines, and a plain desktop instead of the wallpaper.</p>
+        <h3>Keyboard</h3><label>Clear outline on the item that has the keyboard focus<input type="checkbox" data-k="focusRing" ${s.focusRing ? "checked" : ""}></label>
+        <p>Press Tab to move between buttons and boxes, and Enter or Space to use one. The taskbar (Start, search, open apps, clock and notifications) can be reached with Tab too. The outline only shows when you use the keyboard, never when you click.</p>`;
+    },
     time: () => `<h2>Time & language</h2><label>Use 24-hour clock<input type="checkbox" data-k="hour24" ${getSettings().hour24 ? "checked" : ""}></label><label>Show seconds on the taskbar clock<input type="checkbox" data-k="clockSeconds" ${getSettings().clockSeconds ? "checked" : ""}></label><label>Show the weekday on the taskbar clock<input type="checkbox" data-k="clockWeekday" ${getSettings().clockWeekday ? "checked" : ""}></label>`
   };
   const draw = () => {
@@ -3445,7 +3474,7 @@ const WHATSNEW = { builtin: 1, single: 1, name: "What's new", icon: "svg:info", 
   root.innerHTML = `<div class="pad"><h2>What's new</h2><p style="font-size:12px;color:var(--mute)">You have Version-${esc(OS_VERSION)}</p>` + (list.length ? list.map(e => { const t = verTime(e.v), tag = t === me ? "Installed" : t > me ? "Newer than yours" : ""; return `<div style="border-top:1px solid var(--bd);padding-top:10px"><b>Version-${esc(e.v)}</b>${tag ? ` <span style="font-size:11px;color:var(--ac2)">${tag}</span>` : ""}${e.notes.map(n => `<p style="font-size:13px;margin-top:4px">• ${esc(n)}</p>`).join("")}</div>`; }).join("") : '<p style="font-size:13px">The update log could not be loaded. Connect to the internet once and it will be saved for offline use.</p>') + "</div>";
 }};
 const CURSOR_DEFAULTS = { cursorMode: "default", cursorColor: "#ffffff", cursorSize: 24, cursorImg: "", cursorHot: "tl", cirR: 12, cirFill: "#ffffff", cirNoFill: false, cirAlpha: 100, cirW: 2, cirStroke: "#000000", cirNoStroke: false, chUp: true, chDown: true, chLeft: true, chRight: true, chW: 2, chLen: 14, chGap: 0, chColor: "#ffffff", chOutline: true }; // Settings > Cursor. "default" = the normal cursor, so new users see no change
-const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, reopenWins: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, dnd: false, showIcons: true, askMulti: true, sndMouse: true, sndKey: true, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
+const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, reopenWins: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, textScale: 100, motion: "auto", contrast: false, focusRing: true, dnd: false, showIcons: true, askMulti: true, sndMouse: true, sndKey: true, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
 // ----- Click and key sounds: one mouse click sound and one key sound. The two files (assets/sounds/mouseclick.wav and assets/sounds/keyclick.wav in the repo, listed in C:\System; to change a sound, replace the file under the same name and change OS_VERSION, because the OS only downloads them again after an update) are fetched once and kept in the OS, so they work offline; until then a built-in beep plays. The pitch changes a little on every play so it doesn't sound repetitive. Settings > Cursor: on / off, volume and your own sound for each -----
 const SND_FILES = { mouse: "assets/sounds/mouseclick.wav", key: "assets/sounds/keyclick.wav" }, SND_MAXSEC = 3, SND_MAXBYTES = 1.5e6;
 const sndK = k => k === "mouse" ? { on: "sndMouse", vol: "sndMouseVol", cus: "sndMouseCus" } : { on: "sndKey", vol: "sndKeyVol", cus: "sndKeyCus" };
@@ -3496,10 +3525,32 @@ document.addEventListener("pointerdown", e => { if (e.pointerType === "mouse") s
 document.addEventListener("keydown", e => { if (!e.repeat) sndPlay("key"); }, true); // holding a key down plays one sound, not a machine gun
 sndInit();
 let bgUrl = null;
+// ----- Accessibility (Settings > Accessibility): text size, less motion, high contrast, a clear keyboard focus outline -----
+// Text size changes the style rules themselves: every font size written in px (in the OS and in the apps' own styles) is multiplied. The first size of each rule is remembered, so changing the size again never piles up. Pages inside frames (games, programs) keep their own text.
+const fsOrig = new WeakMap(); let fsK = 1, fsOn = false, fsObs = null, fsTimer = 0;
+function fsWalk(rules, k) {
+  for (const r of rules) {
+    if (r.style && r.style.fontSize) {
+      let o = fsOrig.get(r); if (o === undefined) { const m = /^([\d.]+)px$/.exec(r.style.fontSize); o = m ? +m[1] : 0; fsOrig.set(r, o); }
+      if (o) r.style.fontSize = Math.round(o * k * 100) / 100 + "px";
+    }
+    if (r.cssRules && r.cssRules.length) fsWalk(r.cssRules, k); // @media, @supports and nested rules
+  }
+}
+function fsApply() { for (const sh of document.styleSheets) { try { fsWalk(sh.cssRules, fsK); } catch { /* a style sheet from another site can't be read */ } } }
+function applyAccess(s) {
+  const d = document.documentElement.dataset, k = Math.max(0.5, Math.min(2, (+s.textScale || 100) / 100));
+  d.motion = s.motion === "less" || s.motion === "full" ? s.motion : "auto"; d.hc = s.contrast ? "on" : "off"; d.big = k > 1.15 ? "on" : "off"; /* the taskbar is a fixed height: the two clock lines are packed closer when the text is large */ d.ring = s.focusRing === false ? "off" : "on";
+  if (k !== fsK) { fsK = k; fsOn = true; fsApply(); }
+  if (fsK !== 1 && !fsObs) { // a window that opens later brings its own styles: scale those too
+    fsObs = new MutationObserver(rs => { for (const m of rs) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.nodeName === "STYLE" || n.classList.contains("win") || (n.firstElementChild && n.firstElementChild.nodeName === "STYLE"))) { clearTimeout(fsTimer); fsTimer = setTimeout(fsApply, 120); setTimeout(fsApply, 1500); return; } });
+    fsObs.observe($("#desktop"), { childList: true, subtree: true });
+  } else if (fsK === 1 && fsObs) { fsObs.disconnect(); fsObs = null; }
+}
 async function applyTheme() {
   const s = getSettings(), r = document.documentElement.style; applyCursor();
   updateTitle(); applyFavicon(); applyTaskbar(); const bt = $("#bootTitle"); if (bt) bt.textContent = s.site; // boot screen is removed after startup
-  document.documentElement.dataset.theme = s.theme;
+  document.documentElement.dataset.theme = s.theme; applyAccess(s);
   r.setProperty("--ac", s.accent); r.setProperty("--ac2", s.theme === "light" ? s.accent : `color-mix(in srgb, ${s.accent} 65%, white)`);
   const px = ICON_PX[s.iconSize] || 42; r.setProperty("--cw", px + 38 + "px"); r.setProperty("--rh", px + 50 + "px");
   let bg = s.theme === "light" ? "radial-gradient(ellipse at 70% 40%,rgba(255,255,255,.6),transparent 55%),linear-gradient(135deg,#8cc4f4,#3a90dc 55%,#a8d8ff)" : "radial-gradient(ellipse at 70% 40%,rgba(80,190,255,.55),transparent 55%),linear-gradient(135deg,#031a3a,#0a4a96 55%,#1688d9)";
@@ -3507,7 +3558,7 @@ async function applyTheme() {
   if (s.bgMode === "color") bg = s.bgColor;
   else if (s.bgMode === "link" && s.bgLink) bg = `url("${s.bgLink}") center/cover no-repeat, #000`;
   else if (s.bgMode === "file" && s.bgFile) { const b = await dbGet(s.bgFile, "files"); if (b) { bgUrl = URL.createObjectURL(b); bg = `url("${bgUrl}") center/cover no-repeat, #000`; } }
-  $("#desktop").style.background = bg; $("#icons").style.visibility = s.showIcons === false ? "hidden" : ""; // not display:none, which would make the grid measure 0 and reset icon positions
+  $("#desktop").style.background = s.contrast ? (s.theme === "light" ? "#fff" : "#000") : bg; $("#icons").style.visibility = s.showIcons === false ? "hidden" : ""; // not display:none, which would make the grid measure 0 and reset icon positions
   renderIcons();
 }
 
@@ -3521,6 +3572,9 @@ $("#startBtn").onclick = e => { e.stopPropagation(); toggleStart(!start.classLis
 $("#searchBtn").onclick = e => { e.stopPropagation(); toggleStart(true); };
 document.addEventListener("click", e => { if (!start.contains(e.target) && start.classList.contains("open")) toggleStart(false); });
 $("#startQ").oninput = drawStart;
+$("#taskbar").addEventListener("keydown", e => { // Enter or Space uses the taskbar item that has the keyboard focus (buttons already do this by themselves)
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("#searchBtn,#clock,#bell,#showdesk,.task,.pin,.tr")) { e.preventDefault(); e.target.click(); }
+});
 [["folder", "File Explorer", () => openApp(EXPLORER)], ["terminal", "Terminal", () => openApp(catalog.find(a => a.name === "Terminal"))], ["store", "App Store", () => openApp(STORE)], ["update", "Updates", () => openApp(UPDATES)], ["vm", "Virtual Machine", () => openApp(VMAPP)], ["settings", "Settings", () => openApp(SETTINGS)], ["power", "Power", e => ctx(e, [...(hasPw() && !GUEST ? [["Lock", lockNow]] : []), ...(GUEST ? [["Sign in to your account...", guestSignIn]] : []), ["Sleep", sleepNow], ["Restart", softRestart]])]].forEach(([i, t, fn]) => {
   const d = document.createElement("div"); d.innerHTML = svgI(i, 20); d.title = t;
   d.onclick = e => { e.stopPropagation(); if (t === "Power") fn(e); else { fn(); toggleStart(false); } };
@@ -4012,7 +4066,7 @@ const lockSection = () => {
 };
 
 // ===================== BACKUP: EXPORT / IMPORT =====================
-const SETTING_GROUPS = { appearance: ["appIcons", "site", "theme", "accent", "bgMode", "bgColor", "bgLink", "bgFile", "iconSize", "taskSearch", "taskLabels", "taskPos", "lockLayout", "lockDigital", "lockDate", "lockAnalog", "lockSeconds", "lockBattery", "lockW", "deskW", "deskWBg"], clock: ["hour24", "clockSeconds", "clockWeekday"], cursor: Object.keys(CURSOR_DEFAULTS), windows: ["snap", "reopenWins", "rememberWin", "keys", "keysFile", "keysEdit"], system: ["autoUpdate", "limiter", "limitMB", "binDays", "userName", "userPic", "userBirthday"] };
+const SETTING_GROUPS = { appearance: ["appIcons", "site", "theme", "accent", "bgMode", "bgColor", "bgLink", "bgFile", "iconSize", "taskSearch", "taskLabels", "taskPos", "lockLayout", "lockDigital", "lockDate", "lockAnalog", "lockSeconds", "lockBattery", "lockW", "deskW", "deskWBg", "textScale", "motion", "contrast", "focusRing"], clock: ["hour24", "clockSeconds", "clockWeekday"], cursor: Object.keys(CURSOR_DEFAULTS), windows: ["snap", "reopenWins", "rememberWin", "keys", "keysFile", "keysEdit"], system: ["autoUpdate", "limiter", "limitMB", "binDays", "userName", "userPic", "userBirthday"] };
 // ----- save data from other pages (games etc.) and encrypted passwords -----
 const bytesToB64 = u8 => { let t = ""; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
 const b64ToBytes = t => { if (typeof Uint8Array.fromBase64 === "function") { try { return Uint8Array.fromBase64(t); } catch { /* use the slower way below */ } } const s = atob(t), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }; // (the old Uint8Array.from(atob(t), fn) built a huge list first and could run a tab out of memory on a big saved file)
@@ -5032,7 +5086,7 @@ function notify(title, body = "", fn) { // small toast + a line in the notificat
 function renderBell() { $("#bell").innerHTML = svgI("bell", 18) + (notes.length ? `<span class="bdg">${notes.length}</span>` : ""); }
 function renderTray() {
   const on = navigator.onLine, pc = batt ? Math.round(batt.level * 100) : 0;
-  $("#tray").innerHTML = `<div class="tr" data-f="net" title="${on ? "Connected" : "No internet"}">${svgI(on ? "wifi" : "nowifi", 18)}</div>${batt ? `<div class="tr" data-f="bat" title="Battery ${pc}%">${svgI("battery", 18)}<span style="margin-left:3px">${pc}%</span></div>` : ""}`;
+  $("#tray").innerHTML = `<div class="tr" tabindex="0" data-f="net" title="${on ? "Connected" : "No internet"}">${svgI(on ? "wifi" : "nowifi", 18)}</div>${batt ? `<div class="tr" tabindex="0" data-f="bat" title="Battery ${pc}%">${svgI("battery", 18)}<span style="margin-left:3px">${pc}%</span></div>` : ""}`;
 }
 const calTime = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: !getSettings().hour24 });
 function drawFly() {
