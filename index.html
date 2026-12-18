@@ -1017,6 +1017,22 @@ async function autoUpdate(force, quiet) { // saved apps are checked at startup, 
     if (scr && !scr.stopped()) await scr.finish(n, r.failed); else if (n) suggestRestart(n);
   } finally { updating = false; }
 }
+// Part of the loading screen: saved apps are checked and updated while the boot screen is still up, before any window has opened, so nothing is running an old copy and no restart is needed: the desktop just opens on the new versions. If it takes longer than BOOT_UPDATE_MAX_MS the desktop opens anyway, the check finishes in the background, and a notification offers a restart if something changed. Same rules as autoUpdate: setting on, online, at most every 6 hours.
+const BOOT_UPDATE_MAX_MS = 6000; // the most the boot screen will wait for the app check (milliseconds)
+async function bootUpdates() {
+  try {
+    if (!getSettings().autoUpdate || !navigator.onLine || updating) return;
+    if (Date.now() - LS("lastAppCheck", 0) < 6 * 3600000) return;
+    const list = cachedApps(); if (!list.length) return;
+    save("lastAppCheck", Date.now());
+    blog(`Checking ${list.length} app${list.length === 1 ? "" : "s"}`);
+    updating = true;
+    const run = checkApps(list, { apply: x => saveCode(x.app, x.text), done: (x, s) => { if (s === "updated") blog(x.app.name + ": updated"); } }).finally(() => { updating = false; });
+    const r = await Promise.race([run, sleep(BOOT_UPDATE_MAX_MS).then(() => null)]);
+    if (r) blog(r.changed.length ? "Apps updated" : r.failed === r.total ? "Couldn't reach GitHub" : "Apps are up to date");
+    else run.then(x => { if (x.changed.length) suggestRestart(x.changed.length); }).catch(() => {}); // too slow: carry on booting
+  } catch { /* never block the boot */ }
+}
 function remindUpdates() { // when auto update is off: remind once a week (counted from the last check or the last reminder)
   if (getSettings().autoUpdate || !cachedApps().length) return;
   const ref = Math.max(LS("lastAppCheck", 0), LS("lastRemind", 0));
@@ -5660,7 +5676,7 @@ async function softRestart() { // closes everything and boots again without relo
   b.innerHTML = `<div class="win-logo"><i></i><i></i><i></i><i></i></div><div class="spin"></div><div id="bootTitle">${esc(getSettings().site)}</div>`;
   document.body.appendChild(b);
   await new Promise(r => setTimeout(r, 1500));
-  applyTheme(); renderPins(); autoUpdate(); checkOsUpdate(); if (kept) restoreWins(kept); lockNow(); runStartup();
+  applyTheme(); renderPins(); await bootUpdates(); checkOsUpdate(); if (kept) restoreWins(kept); lockNow(); runStartup();
   b.classList.add("hide"); setTimeout(() => b.remove(), 550);
 }
 
@@ -5864,7 +5880,7 @@ function openSettings(page) { // opens Settings on a page, or jumps there if Set
 applyTheme();
 dwRender();
 marquee($("#icons"));
-const minBoot = new Promise(r => setTimeout(r, 2000)); // boot screen shows at least 2s, at most 4s
+const minBoot = new Promise(r => setTimeout(r, 2000)); // boot screen shows at least 2s, at most 4s (then the app update step below, which has its own limit)
 async function bootWork() { // first run saves the starter apps now; later runs only check index.html when auto update is on
   const ok = await catP;
   if (ok && !LS("seeded", false)) { for (const a of SEED.map(nm => catalog.find(x => x.name === nm)).filter(a => a && a.url && (isNative(a) || isRepo(a.url)))) { blog("Fetching " + a.url.split("/").pop()); blog((await updateApp(a)) ? "saved for offline" : "couldn't reach it"); } save("lastAppCheck", Date.now()); }
@@ -5872,7 +5888,7 @@ async function bootWork() { // first run saves the starter apps now; later runs 
   return ok;
 }
 const catP = loadCatalog();
-Promise.all([Promise.race([bootWork().catch(() => false), new Promise(r => setTimeout(() => r(false), 4000))]), minBoot]).then(([ok0]) => {
+Promise.all([Promise.race([bootWork().catch(() => false), new Promise(r => setTimeout(() => r(false), 4000))]).then(async ok => { await bootUpdates(); return ok; }), minBoot]).then(([ok0]) => {
   const ok = ok0 || catOk;
   if (!catDone) { const d = LS("catalog", null); if (d) addCatalog(d); catP.then(() => { renderIcons(); renderPins(); }); } // the 4s cap hit while the catalog was still loading
   migrateKeys();
