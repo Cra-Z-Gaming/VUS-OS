@@ -219,3 +219,19 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 12. Keyboard: click a day, then the arrow keys move the day, PageUp and PageDown change the month, T = today, N = new event, Enter = new event on that day, Esc closes the editor.
 13. Backup: Export (apps data ticked), delete an event, Import (Replace): the events, repeats and notifications are back. Events made with the old Calendar still show and keep their notification.
 14. Look at the Calendar in the dark and light theme, with High contrast, and with the text size at 130% or 150%. Make the window narrow: the day panel moves below the grid.
+
+## 28. New on 12.18.2026 10:08 PM (apps update on the loading screen, Download source). Push index.html and upd.txt first
+1. Loading screen with an update: push a new version of one saved app, then open the console of the VUS-OS tab and run `localStorage.removeItem("vos2_lastAppCheck")` (Guest mode uses `vosg_` instead of `vos2_`) and reload through the launcher. The lines under the logo say "Checking N apps" and "<name>: updated". The desktop opens with NO "Updating apps" box. Open that app: it is the new version.
+2. Same command and reload with nothing changed: the last boot line is "Apps are up to date" and the desktop opens as normal.
+3. Slow connection: DevTools > Network > Slow 3G, then item 1 again. The desktop opens after about 6 seconds even if the check is not done; when the check finishes with an update, a notice offers a restart.
+4. Settings > Apps: turn "Update apps automatically" off, then item 1: the boot log has no "Checking" line.
+5. Restart VUS-OS (Start menu): the boot screen shows, the desktop comes back, and no "Updating apps" box shows.
+6. Settings > Apps > Download source has three choices: Automatic (the default on a fresh profile), GitHub only, jsDelivr only, with a short note under it.
+7. GitHub only: after VUS-OS has loaded, DevTools > Network > Network request blocking, add `*raw.githubusercontent.com*`. Install an app or run `sys-upd`: it fails, ONE notice says GitHub isn't answering (clicking it opens Settings > Apps), and the Network tab shows NO request to cdn.jsdelivr.net. Remove the block and wait 10 seconds: downloads work again.
+8. jsDelivr only: block `*cdn.jsdelivr.net*` instead: the same, with the notice naming jsDelivr and no request to raw.githubusercontent.com. Unblock: downloads (also apps.json) now come from cdn.jsdelivr.net (Network tab). This is the one check Claude could not do: jsDelivr is blocked in its sandbox.
+9. Automatic with `*raw.githubusercontent.com*` blocked: downloads still work through jsDelivr and no notice shows (the old behaviour).
+10. Change the setting back and forth: the new choice is used at once, with no reload.
+11. Set the desktop picture to a link of an image on raw.githubusercontent.com and Download source to jsDelivr only: the picture comes from cdn.jsdelivr.net (Network tab). The same for a tab icon link.
+12. Terminal: use the fetch command with a github.com link that has /blob/ in it (a file's page on GitHub): it gives the file's text, not a web page.
+13. Copy diagnostic info: the text says which Download source is set.
+14. In a fresh browser profile (or Guest mode) the click and key sounds are off; Settings > Cursor > Sounds can turn them on.
