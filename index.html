@@ -462,13 +462,15 @@ const isNative = a => a.type === "native" || /\.js(\?|$)/.test(a.url || "");
 
 // ----- Download hosts: GitHub (raw.githubusercontent.com) and jsDelivr (cdn.jsdelivr.net) hold the same repo files, so every download of a repo file (apps, OS files, languages, sounds) goes through dlGet() and neither host is needed on its own. The rules: when one host doesn't answer and the other one does, the other one is used for the rest of the session (DL.cur); when that one stops answering, the first is tried again, and so on. When BOTH don't answer, the download stops with an error and nothing is tried again for a few seconds (DL.down). A missing file (404 or 410) is not a host failure; a 403, 429, 5xx, silence or a block page is. jsDelivr can be up to 12 hours behind GitHub, so its older copy is never installed over a newer one (see staleCdn, latestOs, updateOS). An app's own url never changes (key(a) = name|url is its identity); only the link that is fetched does.
 const DL_HEAD_MS = 10000, DL_BODY_MS = 60000, DL_COOL_MS = 10000; // how long a host gets to start answering, to send the whole file, and how long downloads stay stopped after both hosts failed
-const DL = { cur: null, down: 0, src: new Map() }; // src: which host gave each app's latest download, by app name // cur: the host tried first once a host has failed ("raw" = GitHub, "cdn" = jsDelivr), null while nothing has failed; down: when both hosts last failed
+const DL = { cur: null, down: 0, src: new Map(), told: {} }; // src: which host gave each app's latest download, by app name // cur: the host tried first once a host has failed ("raw" = GitHub, "cdn" = jsDelivr), null while nothing has failed; down: when both hosts last failed
 try { const h = sessionStorage.getItem(NS + "_dlHost"); if (h === "raw" || h === "cdn") DL.cur = h; } catch { /* no session storage here: the choice just isn't kept over a reload */ }
 addEventListener("online", () => { DL.down = 0; }); // the network is back: downloads may start again at once
 function repoParts(u) { // a raw.githubusercontent.com or cdn.jsdelivr.net/gh link taken apart, or null for any other link
   u = String(u || "");
   let m = /^https:\/\/raw\.githubusercontent\.com\/([^/?#]+)\/([^/?#]+)\/(?:refs\/(?:heads|tags)\/)?([^/?#]+)\/([^?#]+)(\?[^#]*)?(?:#.*)?$/.exec(u); const raw = !!m;
   if (!m) m = /^https:\/\/cdn\.jsdelivr\.net\/gh\/([^/?#@]+)\/([^/?#@]+)@([^/?#]+)\/([^?#]+)(\?[^#]*)?(?:#.*)?$/.exec(u);
+  if (!m) { m = /^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+)\/(?:blob|raw)\/(?:refs\/(?:heads|tags)\/)?([^/?#]+)\/([^?#]+)(?:[?#].*)?$/.exec(u); if (m) m[5] = ""; } // a github.com link to a file (its page, /blob/ or /raw/): the same file; ?raw=true and the like are dropped
+  if (!m) m = /^https:\/\/(?:fastly|gcore|testingcf)\.jsdelivr\.net\/gh\/([^/?#@]+)\/([^/?#@]+)@([^/?#]+)\/([^?#]+)(\?[^#]*)?(?:#.*)?$/.exec(u); // jsDelivr's other addresses for the same files
   return m ? { user: m[1], repo: m[2], ref: m[3], path: m[4], q: m[5] || "", raw } : null;
 }
 const rawBase = p => "https://raw.githubusercontent.com/" + p.user + "/" + p.repo + "/" + p.ref + "/", cdnBase = p => "https://cdn.jsdelivr.net/gh/" + p.user + "/" + p.repo + "@" + p.ref + "/";
@@ -476,6 +478,26 @@ const isRepo = u => /^https:\/\/(?:raw\.githubusercontent\.com\/|cdn\.jsdelivr\.
 const OS_BASES = (() => { const p = repoParts(OS_REPO + "x"); return [OS_REPO, rawBase(p), cdnBase(p)]; })(); // every way a link to the OS repo's files can start (the VM uses this to swap in edited files)
 const osPath = u => { const b = OS_BASES.find(x => String(u).startsWith(x)); return b ? decodeURIComponent(String(u).slice(b.length).split(/[?#]/)[0]) : null; }; // "apps/notes.js" for a link to that file in the OS repo, else null
 const dlFirst = u => (osPath(u) !== null || u === APPS_JSON) ? OS_FIRST : "cdn"; // the host a link tries first while nothing has failed: the OS's own files try OS_FIRST, apps from apps.json try jsDelivr
+// ----- Download source (Settings > Apps): "auto" (the rules above) or one host forced. A forced host is the only one ever tried: nothing is swapped when it doesn't answer, the person is told once instead. Links to the other host (and github.com file links) are converted to the forced one, and an app's "cdn": false no longer applies. -----
+const DL_SOURCES = [["auto", "Automatic (recommended)"], ["raw", "GitHub only (raw.githubusercontent.com)"], ["cdn", "jsDelivr only (cdn.jsdelivr.net)"]];
+function dlForced() { // "raw" or "cdn" when Settings has one host forced, null for Automatic
+  try { const v = getSettings().dlSource; return v === "raw" || v === "cdn" ? v : null; } catch { return null; } // (getSettings isn't ready that early in a page load: Automatic)
+}
+const dlName = h => h === "cdn" ? "jsDelivr" : "GitHub";
+function dlLink(u) { // a link for an <img> or a CSS background, which doesn't go through dlGet: a repo link is rewritten to the forced host (any other link, or Automatic, leaves it as it is)
+  const f = dlForced(), p = f && repoParts(u); if (!p) return u;
+  return (f === "cdn" ? cdnBase(p) : rawBase(p)) + p.path + p.q;
+}
+function dlForcedFail(h, e) { // the forced host didn't answer: nothing is switched, the person is told once per page load
+  dlNote(dlName(h) + " didn't answer, and Download source is set to " + dlName(h) + " only, so the other host was not tried (" + ((e && e.message) || "no answer") + ")");
+  if (DL.told[h]) return;
+  blog(dlName(h) + " didn't answer");
+  try { notify(dlName(h) + " isn't answering", "Download source is set to " + dlName(h) + " only, so VUS-OS is not switching to " + dlName(h === "cdn" ? "raw" : "cdn") + ". Click to change it.", () => openSettings("apps")); DL.told[h] = true; } catch { /* the desktop isn't up yet: told the next time */ }
+}
+function dlChanged() { // Download source was changed in Settings: forget what this page load learned, so the new choice is used at once
+  DL.cur = null; DL.down = 0; DL.told = {}; try { sessionStorage.removeItem(NS + "_dlHost"); } catch { /* nothing to remove */ }
+  sysTree = null; sysP = null; // the system file list is read again, from the new host
+}
 function dlNote(t) { errLog.push(new Date().toLocaleTimeString() + " Downloads: " + t); if (errLog.length > 20) errLog.shift(); } // shows up in "Copy diagnostic info"
 function dlSet(h) { // use this host first from now on
   if (DL.cur === h) return; DL.cur = h; try { sessionStorage.setItem(NS + "_dlHost", h); } catch { /* not kept over a reload */ }
@@ -497,11 +519,11 @@ async function dlTry(url, o) { // one try on one link: the body (o.as: "text" (d
   finally { clearTimeout(timer); if (out) out.removeEventListener("abort", stop); }
 }
 async function dlGet(url, o = {}) { // downloads one file. Repo files (see repoParts) go through GitHub and jsDelivr as described above; any other link gets one plain try (a link to api.github.com also carries the saved GitHub token: see dlOther). Options: as ("text" default, "json", "blob", "buffer"), cache (fetch cache mode, "no-cache" unless given), tail (a cache buster added to the GitHub link only), first ("raw" or "cdn": tried first while nothing has failed), ms / bodyMs (how long to wait), signal (to cancel), check(body) (false = not the right content), cdn: false (GitHub only), token: false (never add the GitHub token)
-  const p = o.cdn === false ? null : repoParts(url);
+  const force = dlForced(), p = o.cdn === false && !force ? null : repoParts(url); // a forced host also overrides an app's "cdn": false
   if (!p) return dlOther(url + (o.tail || ""), o);
-  if (DL.down && Date.now() - DL.down < DL_COOL_MS) throw Object.assign(new Error("GitHub and jsDelivr both failed a moment ago"), { status: 0 });
+  if (DL.down && Date.now() - DL.down < DL_COOL_MS) throw Object.assign(new Error(force ? dlName(force) + " didn't answer a moment ago" : "GitHub and jsDelivr both failed a moment ago"), { status: 0 });
   const link = { raw: p.raw ? url : rawBase(p) + p.path + p.q, cdn: cdnBase(p) + p.path + p.q }, o2 = { ...o, cache: o.cache || "no-cache" };
-  const order = (DL.cur || o.first || dlFirst(url)) === "cdn" ? ["cdn", "raw"] : ["raw", "cdn"], bad = [], good = []; let last;
+  const order = force ? [force] : (DL.cur || o.first || dlFirst(url)) === "cdn" ? ["cdn", "raw"] : ["raw", "cdn"], bad = [], good = []; let last; // a forced host is the only one tried
   for (const h of order) {
     try {
       const v = await dlTry(link[h] + (h === "raw" ? o.tail || "" : ""), o2);
@@ -513,7 +535,7 @@ async function dlGet(url, o = {}) { // downloads one file. Repo files (see repoP
       last = e; (e.soft ? good : bad).push(h);
     }
   }
-  if (bad.length === order.length) { DL.down = Date.now(); dlNote("GitHub and jsDelivr both failed, downloads stop for a few seconds (" + last.message + ")"); } // both failed: stop
+  if (bad.length === order.length) { DL.down = Date.now(); if (force) dlForcedFail(force, last); else dlNote("GitHub and jsDelivr both failed, downloads stop for a few seconds (" + last.message + ")"); } // both failed (or the one forced host did): stop
   else if (bad.length) dlSet(good[0]); // one said "not found", the other didn't answer at all: the one that answered is the one that works
   throw last;
 }
@@ -1706,7 +1728,8 @@ const SYS_LISTS = { // the same file list from either side
   cdn: async () => (await dlGet("https://data.jsdelivr.com/v1/packages/gh/Cra-Z-Gaming/VUS-OS@main?structure=flat", { as: "json" })).files.map(x => ({ path: x.name.slice(1), size: x.size || 0 }))
 };
 async function loadSys2() {
-  for (const h of (DL.cur || OS_FIRST) === "cdn" ? ["cdn", "raw"] : ["raw", "cdn"]) {
+  const force = dlForced();
+  for (const h of force ? [force] : (DL.cur || OS_FIRST) === "cdn" ? ["cdn", "raw"] : ["raw", "cdn"]) {
     try { const l = (await SYS_LISTS[h]()).filter(x => !x.path.split("/").some(s => s[0] === ".")); if (l.length) return sysTree = l; } catch { /* try the other list */ }
   }
   { // offline or rate-limited: show the files we know about
@@ -3208,7 +3231,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
   let page = settingsStart, bigAll = false, wTab = "desk", keepMsg = ""; settingsStart = "home"; settingsNav = p => { page = p; draw(); };
   root.innerHTML = '<div class="st"><div class="stn"><input class="stq" type="search" placeholder="Search settings" autocomplete="off"><nav></nav></div><div class="stc"></div></div>';
   const nav = root.querySelector(".stn nav"), box = root.querySelector(".stc"), q = root.querySelector(".stq"), SEL = "label,h3,button,p"; let hits = null;
-  const set = p => { save("settings", { ...getSettings(), ...p }); if (Object.keys(p).every(k => /^(cursor|cir|ch)[A-Z]/.test(k))) { applyCursor(); return; } applyTheme(); if ("deskWBg" in p) dwRender(); tick(); drawAvatar(); if (p.autoUpdate === true) autoUpdate(true); if ("binDays" in p) { purgeBin(); renderIcons(); } if ("reopenWins" in p) winSaveNow(); };
+  const set = p => { save("settings", { ...getSettings(), ...p }); if (Object.keys(p).every(k => /^(cursor|cir|ch)[A-Z]/.test(k))) { applyCursor(); return; } applyTheme(); if ("deskWBg" in p) dwRender(); tick(); drawAvatar(); if (p.autoUpdate === true) autoUpdate(true); if ("binDays" in p) { purgeBin(); renderIcons(); } if ("reopenWins" in p) winSaveNow(); if ("dlSource" in p) dlChanged(); };
   const opts = (list, cur) => list.map(([v, l]) => `<option value="${esc(String(v))}" ${String(v) === String(cur) ? "selected" : ""}>${esc(l)}</option>`).join("");
   const pages = {
     home: () => `<h2>Settings</h2><div class="sth">${NAV.slice(1).map(([k, i, l]) => `<div class="stt" data-go="${k}"><span>${i}</span>${l}</div>`).join("")}</div>`,
@@ -3281,6 +3304,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
         <h3>Taskbar icons</h3><label>Window names<select data-k="taskLabels">${opts([["full", "Show full name"], ["hide", "Hide name"], ["hover", "Hide name, hover to show full name"], ["partial", "Show name partially"]], s.taskLabels)}</select></label><p>This applies to open windows. Apps pinned to the taskbar always show just their icon. On the left or right, the search box is hidden and windows show just their icon.</p>`;
     },
     apps: () => `<h2>Apps</h2><label>Update apps automatically<input type="checkbox" data-k="autoUpdate" ${getSettings().autoUpdate ? "checked" : ""}></label><p>On: saved apps are checked at startup and then every 6 hours. Off: you get a reminder once a week.</p><button data-act="upd">Open Updates</button>
+      <h3>Download source</h3><label>Download from<select data-k="dlSource">${opts(DL_SOURCES, getSettings().dlSource)}</select></label><p>Where apps, updates and system files are downloaded from. Automatic uses GitHub and jsDelivr and switches to the other one if one stops answering. GitHub only and jsDelivr only never switch: only the one you pick is used, links to the other one are converted to it, and you get a notification if it doesn't answer. If GitHub is blocked on your network, pick jsDelivr only (it can take up to 12 hours to show a new push).</p>
       <h3>On the desktop</h3>${installed().map(k => catalog.find(a => key(a) === k)).filter(Boolean).map(a => `<div class="item row">${glyph(a, 28)}<div style="flex:1"><b>${esc(a.name)}</b></div><button data-act="rm" data-i="${esc(key(a))}">Remove</button></div>`).join("") || "<p>No apps on the desktop.</p>"}<h3>App icons</h3><p>Give any app your own picture. It shows on the desktop, taskbar, Start menu and in the window title.</p>${appIconRows()}`,
     access: () => {
       const s = getSettings();
@@ -3491,7 +3515,7 @@ const WHATSNEW = { builtin: 1, single: 1, name: "What's new", icon: "svg:info", 
   root.innerHTML = `<div class="pad"><h2>What's new</h2><p style="font-size:12px;color:var(--mute)">You have Version-${esc(OS_VERSION)}</p>` + (list.length ? list.map(e => { const t = verTime(e.v), tag = t === me ? "Installed" : t > me ? "Newer than yours" : ""; return `<div style="border-top:1px solid var(--bd);padding-top:10px"><b>Version-${esc(e.v)}</b>${tag ? ` <span style="font-size:11px;color:var(--ac2)">${tag}</span>` : ""}${e.notes.map(n => `<p style="font-size:13px;margin-top:4px">• ${esc(n)}</p>`).join("")}</div>`; }).join("") : '<p style="font-size:13px">The update log could not be loaded. Connect to the internet once and it will be saved for offline use.</p>') + "</div>";
 }};
 const CURSOR_DEFAULTS = { cursorMode: "default", cursorColor: "#ffffff", cursorSize: 24, cursorImg: "", cursorHot: "tl", cirR: 12, cirFill: "#ffffff", cirNoFill: false, cirAlpha: 100, cirW: 2, cirStroke: "#000000", cirNoStroke: false, chUp: true, chDown: true, chLeft: true, chRight: true, chW: 2, chLen: 14, chGap: 0, chColor: "#ffffff", chOutline: true }; // Settings > Cursor. "default" = the normal cursor, so new users see no change
-const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, reopenWins: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, textScale: 100, motion: "auto", contrast: false, focusRing: true, dnd: false, showIcons: true, askMulti: true, sndMouse: false, sndKey: false, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
+const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, reopenWins: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, textScale: 100, motion: "auto", contrast: false, focusRing: true, dnd: false, showIcons: true, askMulti: true, sndMouse: false, sndKey: false, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", dlSource: "auto", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
 // ----- Click and key sounds: one mouse click sound and one key sound. The two files (assets/sounds/mouseclick.wav and assets/sounds/keyclick.wav in the repo, listed in C:\System; to change a sound, replace the file under the same name and change OS_VERSION, because the OS only downloads them again after an update) are fetched once and kept in the OS, so they work offline; until then a built-in beep plays. The pitch changes a little on every play so it doesn't sound repetitive. Settings > Cursor: on / off, volume and your own sound for each -----
 const SND_FILES = { mouse: "assets/sounds/mouseclick.wav", key: "assets/sounds/keyclick.wav" }, SND_MAXSEC = 3, SND_MAXBYTES = 1.5e6;
 const sndK = k => k === "mouse" ? { on: "sndMouse", vol: "sndMouseVol", cus: "sndMouseCus" } : { on: "sndKey", vol: "sndKeyVol", cus: "sndKeyCus" };
@@ -3573,7 +3597,7 @@ async function applyTheme() {
   let bg = s.theme === "light" ? "radial-gradient(ellipse at 70% 40%,rgba(255,255,255,.6),transparent 55%),linear-gradient(135deg,#8cc4f4,#3a90dc 55%,#a8d8ff)" : "radial-gradient(ellipse at 70% 40%,rgba(80,190,255,.55),transparent 55%),linear-gradient(135deg,#031a3a,#0a4a96 55%,#1688d9)";
   if (bgUrl) { URL.revokeObjectURL(bgUrl); bgUrl = null; }
   if (s.bgMode === "color") bg = s.bgColor;
-  else if (s.bgMode === "link" && s.bgLink) bg = `url("${s.bgLink}") center/cover no-repeat, #000`;
+  else if (s.bgMode === "link" && s.bgLink) bg = `url("${dlLink(s.bgLink)}") center/cover no-repeat, #000`;
   else if (s.bgMode === "file" && s.bgFile) { const b = await dbGet(s.bgFile, "files"); if (b) { bgUrl = URL.createObjectURL(b); bg = `url("${bgUrl}") center/cover no-repeat, #000`; } }
   $("#desktop").style.background = s.contrast ? (s.theme === "light" ? "#fff" : "#000") : bg; $("#icons").style.visibility = s.showIcons === false ? "hidden" : ""; // not display:none, which would make the grid measure 0 and reset icon positions
   renderIcons();
@@ -4021,7 +4045,7 @@ async function copyDiag() { // a text summary to paste into a bug report: no fil
   const ss = await siteStore(), site = ss ? fmt(ss.usage) + " of about " + fmt(ss.quota) + " (databases " + (ss.idb != null ? fmt(ss.idb) : "?") + ", caches " + (ss.caches != null ? fmt(ss.caches) : "?") + ")" : "not available";
   const t = [`VUS-OS Version-${OS_VERSION}`, `Browser: ${navigator.userAgent}`, `Window: ${innerWidth}x${innerHeight} @${devicePixelRatio}x, online: ${navigator.onLine}`, `VUS-OS storage (what the limit counts): ${fmt(usage())} of ${fmt(limitBytes())}`, `Whole site storage (browser estimate): ${site}, small saved settings: ${fmt(lsBytes())}`,
     `Files: ${fmeta().length}, folders: ${folders().length}, saved apps: ${Object.keys(metaAll()).length}, Guest: ${GUEST}`, `Installed: ${installed().map(k => k.split("|")[0]).join(", ") || "none"}`, `Open windows: ${[...wins.values()].map(w => w.app.name).join(", ") || "none"}`,
-    `Settings: ${JSON.stringify(st)}`, `Download host: ${DL.cur === "cdn" ? "jsDelivr" : DL.cur === "raw" ? "GitHub" : "normal (nothing has failed)"}`, `Recent errors:\n${errLog.join("\n") || "none"}`].join("\n");
+    `Settings: ${JSON.stringify(st)}`, `Download source: ${dlForced() ? dlName(dlForced()) + " only (set in Settings, never switched)" : "Automatic"}, host in use: ${DL.cur === "cdn" ? "jsDelivr" : DL.cur === "raw" ? "GitHub" : "normal (nothing has failed)"}`, `Recent errors:\n${errLog.join("\n") || "none"}`].join("\n");
   try { await navigator.clipboard.writeText(t); } catch { const x = document.createElement("textarea"); x.value = t; document.body.appendChild(x); x.select(); document.execCommand("copy"); x.remove(); }
   notify("Copied", "Diagnostic info is on your clipboard.");
 }
@@ -4083,7 +4107,7 @@ const lockSection = () => {
 };
 
 // ===================== BACKUP: EXPORT / IMPORT =====================
-const SETTING_GROUPS = { appearance: ["appIcons", "site", "theme", "accent", "bgMode", "bgColor", "bgLink", "bgFile", "iconSize", "taskSearch", "taskLabels", "taskPos", "lockLayout", "lockDigital", "lockDate", "lockAnalog", "lockSeconds", "lockBattery", "lockW", "deskW", "deskWBg", "textScale", "motion", "contrast", "focusRing"], clock: ["hour24", "clockSeconds", "clockWeekday"], cursor: Object.keys(CURSOR_DEFAULTS), windows: ["snap", "reopenWins", "rememberWin", "keys", "keysFile", "keysEdit"], system: ["autoUpdate", "limiter", "limitMB", "binDays", "userName", "userPic", "userBirthday"] };
+const SETTING_GROUPS = { appearance: ["appIcons", "site", "theme", "accent", "bgMode", "bgColor", "bgLink", "bgFile", "iconSize", "taskSearch", "taskLabels", "taskPos", "lockLayout", "lockDigital", "lockDate", "lockAnalog", "lockSeconds", "lockBattery", "lockW", "deskW", "deskWBg", "textScale", "motion", "contrast", "focusRing"], clock: ["hour24", "clockSeconds", "clockWeekday"], cursor: Object.keys(CURSOR_DEFAULTS), windows: ["snap", "reopenWins", "rememberWin", "keys", "keysFile", "keysEdit"], system: ["autoUpdate", "dlSource", "limiter", "limitMB", "binDays", "userName", "userPic", "userBirthday"] };
 // ----- save data from other pages (games etc.) and encrypted passwords -----
 const bytesToB64 = u8 => { let t = ""; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
 const b64ToBytes = t => { if (typeof Uint8Array.fromBase64 === "function") { try { return Uint8Array.fromBase64(t); } catch { /* use the slower way below */ } } const s = atob(t), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }; // (the old Uint8Array.from(atob(t), fn) built a huge list first and could run a tab out of memory on a big saved file)
@@ -5167,7 +5191,7 @@ const DEFAULT_FAV = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http
 function applyFavicon() {
   const s = getSettings(), D = tabDoc(); let l = D.querySelector("link[rel~=icon]");
   if (!l) { l = D.createElement("link"); l.rel = "icon"; D.head.appendChild(l); }
-  l.href = s.favMode === "link" && s.favLink ? s.favLink : s.favMode === "file" && s.favData ? s.favData : DEFAULT_FAV;
+  l.href = s.favMode === "link" && s.favLink ? dlLink(s.favLink) : s.favMode === "file" && s.favData ? s.favData : DEFAULT_FAV;
 }
 function pickAvatar(cb) { // a profile picture: cropped to a centered square, shrunk to 128x128 and stored as text
   const i = document.createElement("input"); i.type = "file"; i.accept = "image/*";
