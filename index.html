@@ -430,7 +430,7 @@ input,select,button,textarea{font-size:13.33px} /* the browser's own size, writt
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.18.2026 5:06 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.18.2026 10:08 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
