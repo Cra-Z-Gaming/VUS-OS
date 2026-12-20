@@ -235,3 +235,25 @@ Tick each line. Write down anything odd (what you clicked, what you expected, wh
 12. Terminal: use the fetch command with a github.com link that has /blob/ in it (a file's page on GitHub): it gives the file's text, not a web page.
 13. Copy diagnostic info: the text says which Download source is set.
 14. In a fresh browser profile (or Guest mode) the click and key sounds are off; Settings > Cursor > Sounds can turn them on.
+
+## 29. New on 12.19.2026 11:30 PM (Calendar: repeats on a weekday, Done box, dragging, colour filter, countdowns, time zones, sounds, links and files, birthdays, .ics / .vcf, clock panel and lock screen). Push index.html, apps/calendar.js and upd.txt together (the new Calendar needs the new index.html)
+Claude tested all of this in headless Chromium with the network faked (244 checks in 5 new suites, plus every older suite). Things only a real Chrome can show are marked REAL.
+1. Open the Calendar. Make an event on a Tuesday, Repeat: the list says "Every month on the 2nd Tuesday" (or 1st / 3rd / 4th / last when that is what the date is). Save, go to next month: it sits on the right Tuesday.
+2. Make one on Thanksgiving (4th Thursday of November), "Every year on the 4th Thursday of November": next year's one is on the 4th Thursday, not the same date.
+3. Tick the Done box next to an event in the day list: it is crossed out in the month. A repeating event is only ticked on that day. Gear > "Hide events that are done" hides them.
+4. Done events give no notification (make one that starts in 2 minutes with a 1 minute notification, tick it, wait).
+5. REAL: Week view, press on a timed event and drag it down 1 hour: it moves (snaps to 15 minutes), a message with Undo shows, and the editor does NOT open. Drag it to another day's column. Drag the strip at its bottom edge to change the end. Also try with a Chromebook touchpad (tap-drag).
+6. Dragging a repeating event to another day asks "Only this day"; dragging it up or down asks "Every repeat" or "Only this day".
+7. Colours button: untick a colour: those events vanish from every view; notifications for that colour still ring; search still finds them. "Show all colours" brings them back. The choice is remembered after closing the Calendar.
+8. Turn on "Show a countdown" in an event: the strip under the buttons says "12 days left". Click it: the Calendar goes to that day. A birthday with a birth year shows "Ann · turns 30".
+9. REAL: time zone. New event 9:00 AM, Time zone = Asia/Kolkata. The editor says what that is in your time. The month shows it at your time (and on your day). The day list shows both ("10:30 PM (9:00 AM Kolkata)"). Do this for a day before and after your daylight saving change: the Kolkata event shifts by an hour in your time, the Kolkata time stays 9:00. Notifications ring at YOUR time.
+10. REAL: gear > Reminder sound: pick Bell and Test: you hear it. Make an event 1 minute away with a notification at 0, close the Calendar window: the notification shows and the sound plays. Do not disturb on: the notification shows, no sound. An event with "No sound" is silent.
+11. Add a link (example.com becomes https://example.com) and a mailto: link to an event: they show in the day list and Agenda, open in a new tab, and clicking one does not open the editor. A javascript: link is refused.
+12. Attach a file from VUS-OS (File Explorer must have one): click it in the day list: the file opens. Delete the file, click again: "not in VUS-OS any more". Export a backup: it stays small (only the link is stored).
+13. Birthday: tick Birthday, give the birth year: it repeats every year, all day, shows "turns N".
+14. REAL: gear > "Export all events (.ics)": the browser downloads VUS-OS-Calendar-<date>.ics. Open it in Notepad: BEGIN:VCALENDAR... Import it into Google Calendar or Outlook: events, repeats and notifications arrive.
+15. REAL: export a real calendar from Google Calendar (Settings > Import & export > Export) and from Outlook / Apple Calendar, then gear > Import: the events arrive at the right times (your own time zone), repeats work, a message tells you how many were added and how many repeats were too fancy. Import the same file again: "Nothing new to import". Undo removes the whole import.
+16. REAL: export contacts as .vcf from Google Contacts (or Apple / Outlook), then gear > Import: every contact with a birthday becomes a yearly birthday ("Name's birthday"). Contacts without a year show no age.
+17. Click the taskbar clock: under the month, today's events and countdowns are listed (nothing extra when there are none). Click one: the Calendar opens on that day.
+18. Settings > Widgets: "Calendar events" and "Calendar countdowns" are in the list and OFF. Turn them on for the desktop: they show on the desktop. On the lock screen (a password and a layout with widgets are needed) they only show when you turn them on there.
+19. Look at the Calendar in the dark and the light theme, at 150% text size, and with the window made narrow (the toolbar wraps, nothing is cut off).
