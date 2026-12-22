@@ -159,6 +159,11 @@ input,select,button{font-family:var(--font)}
 
 .pad{height:100%;overflow-y:auto;padding:20px 24px;background:var(--el);display:flex;flex-direction:column;gap:12px}
 .pad h2{font-size:20px;font-weight:600}
+.hvl{display:flex;flex-direction:column;max-height:190px;overflow-y:auto;border:1px solid var(--bd);flex-shrink:0}
+.hvr{display:flex;justify-content:space-between;gap:12px;padding:6px 10px;cursor:pointer;border-bottom:1px solid var(--bd);font-size:13px}
+.hvr.on{background:var(--ac);color:#fff}
+.hvp{flex:1;min-height:110px;overflow:auto;margin:0;padding:10px;background:rgba(128,128,128,.14);border:1px solid var(--bd);font:12px/1.45 Consolas,monospace;white-space:pre-wrap;word-break:break-word;user-select:text}
+.hvb{display:flex;gap:8px;flex-wrap:wrap}
 .pad label{display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:14px;padding:10px 0;border-bottom:1px solid var(--bd)}
 .pad input,.pad select{background:#333;border:1px solid #666;padding:6px 10px;color:#fff;font-size:13px;outline:none;border-radius:0;user-select:text}
 .pad input:focus,.pad select:focus{border-color:var(--ac)}
@@ -431,7 +436,7 @@ input,select,button,textarea{font-size:13.33px} /* the browser's own size, writt
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.19.2026 11:30 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.22.2026 6:12 AM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -693,8 +698,9 @@ function openApp(app) {
   $("#desktop").appendChild(el);
 
   { const g = LS("winGeo", {})[geoKey(app)]; // reopen where this app's window was last (offset a little if the app is already open)
-    if (g && g.w >= 300 && g.h >= 200 && getSettings().rememberWin) { const D = $("#desktop"), off = [...wins.values()].filter(x => x.app === app).length * 26;
-      Object.assign(el.style, { width: Math.min(g.w, D.clientWidth) + "px", height: Math.min(g.h, D.clientHeight) + "px", left: Math.max(0, Math.min(g.l + off, D.clientWidth - 80)) + "px", top: Math.max(0, Math.min(g.t + off, D.clientHeight - 32)) + "px" }); } }
+    if (g && g.w >= 300 && g.h >= 200 && getSettings().rememberWin) { const off = [...wins.values()].filter(x => x.app === app).length * 26;
+      setWant(el, { l: g.l + off, t: g.t + off, w: g.w, h: g.h }); fitWin(el); } // the wanted size and place are kept; a small desktop only shows it smaller
+    else setWant(el, { l: 20 + o, t: 20 + o, w: app.w || 760, h: app.h || 520 }, Object.assign({}, geoOf(el))); } // (shown as it was just set above, so a window opened in a small window still grows when there is more room)
   const task = document.createElement("div");
   task.className = "task"; task.tabIndex = 0;
   task.innerHTML = glyph(app, 20) + `<span>${esc(app.name)}</span>`;
@@ -723,7 +729,7 @@ function openApp(app) {
       if (!moved) {
         moved = true;
         if (el.dataset.restore) { // dragging a snapped window pulls it back to its old size
-          const r = JSON.parse(el.dataset.restore); delete el.dataset.restore;
+          const r = JSON.parse(el.dataset.restore); delete el.dataset.restore; delete el.dataset.snap;
           el.style.width = r.w + "px"; el.style.height = r.h + "px";
           l = Math.min(Math.max(0, ev.clientX - $("#desktop").getBoundingClientRect().left - r.w / 2), $("#desktop").clientWidth - r.w); t = el.offsetTop; sx = ev.clientX; sy = ev.clientY;
         }
@@ -735,7 +741,7 @@ function openApp(app) {
   };
   el.querySelectorAll(".rz").forEach(h => h.onpointerdown = e => { // drag any edge or corner; it keeps going until the button is let go
     if (el.classList.contains("max")) return;
-    e.preventDefault();
+    e.preventDefault(); delete el.dataset.snap; // sizing it by hand ends the snap
     const R = $("#desktop").getBoundingClientRect(), cx = x => Math.min(Math.max(x, R.left), R.right), cy = y => Math.min(Math.max(y, R.top), R.bottom); // past the screen edge the window just stops growing, so it can't get lost off screen
     const d = h.dataset.d, sx = cx(e.clientX), sy = cy(e.clientY), w = el.offsetWidth, ht = el.offsetHeight, l = el.offsetLeft, t = el.offsetTop;
     holdDrag(e, ev => {
@@ -780,9 +786,35 @@ function renderPins() {
 const geoKey = a => catalog.includes(a) ? key(a) : a.single ? a.name : null; // apps and system windows remember their spot; files and folders don't
 function saveGeo(w) { // skipped while snapped, since that size isn't the window's own
   const k = geoKey(w.app), el = w.el; if (!k || !getSettings().rememberWin || el.dataset.restore) return;
-  const g = LS("winGeo", {}), px = v => parseFloat(v) || 0;
-  g[k] = { w: px(el.style.width), h: px(el.style.height), l: px(el.style.left), t: px(el.style.top) }; save("winGeo", g);
+  const g = LS("winGeo", {}), q = wantGeo(el); // the size and place you wanted, not the smaller one a tiny desktop shows
+  g[k] = { w: q.w, h: q.h, l: q.l, t: q.t }; save("winGeo", g);
 }
+// A window keeps the size and place YOU gave it (its "want"). When the desktop gets smaller (a small browser window, zoom, a taskbar on another side) it is only SHOWN smaller or moved inside; the want stays, so it goes back when there is room again. Moving or resizing it by hand (or an app resizing it) makes a new want.
+const geoOf = el => { const px = v => parseFloat(v) || 0; return { l: px(el.style.left), t: px(el.style.top), w: px(el.style.width), h: px(el.style.height) }; };
+const sameGeo = (a, b) => !!a && !!b && a.l === b.l && a.t === b.t && a.w === b.w && a.h === b.h;
+function setWant(el, g, shown) { // g: the wanted size and place. shown: what is on screen right now (default: g itself, which is also put on screen)
+  if (!shown) { Object.assign(el.style, { left: g.l + "px", top: g.t + "px", width: g.w + "px", height: g.h + "px" }); shown = geoOf(el); }
+  el._want = { l: g.l, t: g.t, w: g.w, h: g.h, inside: true }; el._shown = shown;
+}
+function wantGeo(el) { // the wanted size and place; if the window was changed since it was last fitted, what it is now is the new want
+  const cur = geoOf(el);
+  if (!el._want || !sameGeo(el._shown, cur)) { const D = $("#desktop"); el._want = { ...cur, inside: cur.l >= 0 && cur.t >= 0 && cur.l + cur.w <= D.clientWidth + 1 && cur.t + cur.h <= D.clientHeight + 1 }; el._shown = cur; } // "inside": it was fully on the desktop; if not (you parked it half off the edge) it may stay partly out of view
+  return el._want;
+}
+function fitWin(el) { // shows the window inside the desktop as it is now, from the size and place wanted
+  const g = wantGeo(el), D = $("#desktop"), W = D.clientWidth, H = D.clientHeight; if (!W || !H) return;
+  const cl = (v, lo, hi) => Math.max(lo, Math.min(v, hi)), w = Math.min(g.w, W), h = Math.min(g.h, H);
+  const l = g.inside || w < g.w ? cl(g.l, 0, Math.max(0, W - w)) : cl(g.l, 80 - w, W - 80), t = g.inside || h < g.h ? cl(g.t, 0, Math.max(0, H - h)) : cl(g.t, 0, H - 32);
+  if (!sameGeo(geoOf(el), { l, t, w, h })) Object.assign(el.style, { left: l + "px", top: t + "px", width: w + "px", height: h + "px" });
+  el._shown = geoOf(el);
+}
+function snapGeo(el) { // a snapped window always takes its half of the desktop as it is now
+  const W = $("#desktop").clientWidth, H = $("#desktop").clientHeight, z = el.dataset.snap; if (!z) return;
+  Object.assign(el.style, { left: z === "l" ? "0px" : W / 2 + "px", top: "0px", width: W / 2 + "px", height: H + "px" });
+  el._want = { ...geoOf(el), inside: true }; el._shown = geoOf(el);
+}
+function fitWins() { wins.forEach(w => { if (w.el.dataset.snap) snapGeo(w.el); else fitWin(w.el); }); }
+{ let raf = 0; new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fitWins); }).observe($("#desktop")); } // any new desktop size: browser window, full screen, zoom, taskbar moved
 function dragPin(b, e) { // drag a taskbar pin onto another pin to move it there (works by touch too)
   if (e.button !== 0) return;
   const sx = e.clientX, sy = e.clientY; let on = false;
@@ -803,9 +835,7 @@ function showSnap(z) {
 }
 function snapWin(el, z) {
   if (z === "t") return el.classList.add("max");
-  const W = $("#desktop").clientWidth, H = $("#desktop").clientHeight;
-  el.dataset.restore = JSON.stringify({ w: el.offsetWidth, h: el.offsetHeight });
-  Object.assign(el.style, { left: z === "l" ? "0px" : W / 2 + "px", top: "0px", width: W / 2 + "px", height: H + "px" });
+  el.dataset.restore = JSON.stringify({ w: el.offsetWidth, h: el.offsetHeight }); el.dataset.snap = z; snapGeo(el);
 }
 function focus(id) {
   wins.forEach(w => { w.el.classList.toggle("focus", w.id === id); w.task.classList.toggle("active", w.id === id); });
@@ -1222,8 +1252,49 @@ function toggleFav(kind, id) { save("favs", isFav(kind, id) ? favs().filter(x =>
 const favItems = () => [favs().filter(x => x.kind === "folder").map(x => folders().find(f => f.id === x.id)).filter(Boolean), favs().filter(x => x.kind === "file").map(x => fmeta().find(f => f.id === x.id)).filter(Boolean)];
 const folders = () => { const a = LS("folders", []); return VXD.length ? a.concat(VXD) : a; };
 const sameDir = (x, d) => (x.parent || null) === d && !(d === null && x.home); // Downloads and Documents (x.home) are not on the Desktop
-const usage = () => fmeta().reduce((n, f) => n + (f.size || 0), 0) + getBin().files.reduce((n, f) => n + (f.size || 0), 0) + Object.values(metaAll()).reduce((n, m) => n + (m.size || 0), 0);
+const usage = () => fmeta().reduce((n, f) => n + (f.size || 0), 0) + getBin().files.reduce((n, f) => n + (f.size || 0), 0) + Object.values(metaAll()).reduce((n, m) => n + (m.size || 0), 0) + histBytes();
 const limitBytes = () => (getSettings().limitMB || 512) * 1048576;
+// ----- File history. Saving over a text file keeps its old text as a "previous version" (right-click the file > Previous versions). A new version is only kept when the newest one is at least 5 minutes old, so Notes' autosave can't fill the list, and the newest few (a setting, 10 by default) stay. The text lives in the same "files" store under the key h:<file id>:<time>; the list (time, size, key) is under hist. Versions count toward the storage limit, are not in Export (a safety net, not a backup) and are removed when their file is deleted for good (histSweep).
+const HIST_GAP = 5 * 60000, HIST_MAXSIZE = 262144;
+const histOk = name => ["text", "html", "vsh"].includes(kindOf(name)) || extOf(name) === "svg";
+const histAll = () => { const h = LS("hist", {}); return h && typeof h === "object" && !Array.isArray(h) ? h : {}; };
+const histList = id => { const l = histAll()[id]; return Array.isArray(l) ? l.filter(v => v && typeof v.k === "string" && Number.isFinite(v.t)) : []; };
+const histBytes = () => Object.values(histAll()).reduce((n, l) => n + (Array.isArray(l) ? l.reduce((m, v) => m + (v && +v.n || 0), 0) : 0), 0);
+const histKeep = () => { const v = getSettings().histKeep; return v === undefined ? 10 : Math.max(0, Math.min(50, +v || 0)); };
+async function histCapture(id, name, newBlob, oldSize, force) { // called just before a file is replaced: keeps the text it has now as a version. It never makes the save fail.
+  try {
+    const keep = histKeep(); if (!keep || isVx(id) || !histOk(name) || !(oldSize > 0) || oldSize > HIST_MAXSIZE) return;
+    const all = histAll(), list = histList(id), now = Date.now();
+    if (!force && list.length && now - list[0].t < HIST_GAP) return; // a version was kept a moment ago
+    if (!bypassLimit && usage() + oldSize > limitBytes()) return; // no room for it
+    const old = await dbGet(id, "files"); if (!old || typeof old.text !== "function") return;
+    const txt = await old.text();
+    if (newBlob && newBlob.size === old.size && (await newBlob.text()) === txt) return; // nothing changed
+    if (list.length && list[0].n === old.size) { const last = await dbGet(list[0].k, "files"); if (last && typeof last.text === "function" && (await last.text()) === txt) return; } // the newest version already holds this text
+    const t = list.length && list[0].t >= now ? list[0].t + 1 : now, k = "h:" + id + ":" + t;
+    if (!(await dbSet(k, new Blob([txt], { type: "text/plain" }), "files"))) return;
+    list.unshift({ t, n: old.size, k });
+    for (const v of list.splice(keep)) await dbDel(v.k, "files");
+    all[id] = list; save("hist", all);
+  } catch (e) { console.error("file history", e); }
+}
+async function histDrop(id, keys) { // removes some versions (keys), or all of this file's when keys is left out
+  const all = histAll(), list = histList(id), gone = keys ? list.filter(v => keys.includes(v.k)) : list;
+  for (const v of gone) await dbDel(v.k, "files");
+  const rest = list.filter(v => !gone.includes(v)); if (rest.length) all[id] = rest; else delete all[id]; save("hist", all);
+}
+async function histClear() { const all = histAll(); for (const id of Object.keys(all)) for (const v of histList(id)) await dbDel(v.k, "files"); save("hist", {}); }
+async function histSweep() { // versions of a file that is gone for good (not in Files and not in the Recycle Bin) are removed
+  const all = histAll(), live = new Set([...fmeta().map(f => f.id), ...getBin().files.map(f => f.id)]); let ch = false;
+  for (const id of Object.keys(all)) if (!live.has(id)) { for (const v of histList(id)) await dbDel(v.k, "files"); delete all[id]; ch = true; }
+  if (ch) save("hist", all);
+}
+async function histRestore(id, v) { // puts a version back as the file's text; the text it has now is kept first (so a restore can be undone)
+  const f = fmeta().find(x => x.id === id), b = f && await dbGet(v.k, "files"); if (!f || !b || typeof b.text !== "function") return false;
+  const txt = await b.text();
+  await histCapture(id, f.name, new Blob([txt]), f.size || 0, true);
+  return putFile(id, f.name, new Blob([txt], { type: mimeOf(f.name) }), undefined, true);
+}
 // ----- how much this whole site really stores. usage() only counts VUS-OS's own files and apps (that is what the limit is about); games and other pages on this site keep their own saves, and runtimes like Python live in the browser cache, so the browser's own number is shown next to it -----
 async function siteStore() { // the browser's estimate for everything this site keeps (null when the browser can't say)
   try { const e = await navigator.storage.estimate(), d = e.usageDetails || {}; return { usage: e.usage || 0, quota: e.quota || 0, idb: d.indexedDB, caches: d.caches }; } catch { return null; }
@@ -1308,6 +1379,7 @@ async function putFile(id, name, blob, parent, saved) {
     if (c !== "bypass") return false;
     bypassLimit = true; navigator.storage?.persist?.(); // bypass lasts until the page is reloaded
   }
+  if (old) await histCapture(id, name, blob, old.size || 0); // the text it has now becomes a previous version
   if (!(await dbSet(id, blob, "files"))) { winAlert("Couldn't save " + name + " (browser storage may be full)."); return false; }
   const e = { id, name, size: blob.size, parent: parent !== undefined ? parent : old ? old.parent || null : null, saved: saved !== undefined ? saved : old ? old.saved : false, mod: blob.lastModified || Date.now() };
   if (i < 0) m.push(e); else m[i] = e;
@@ -1433,7 +1505,7 @@ const binAdd = (files, fo) => { const b = getBin(); putBin({ files: [...b.files,
 async function deleteFile(id, hard) { // hard = skip the Recycle Bin
   const f = fmeta().find(x => x.id === id); if (!f) return;
   if (hard) await dbDel(id, "files"); else binAdd([{ ...f, del: Date.now() }], []);
-  save("files", fmeta().filter(x => x.id !== id)); renderIcons();
+  save("files", fmeta().filter(x => x.id !== id)); renderIcons(); if (hard) setTimeout(histSweep, 300);
 }
 async function deleteFolder(id) {
   if ((folders().find(f => f.id === id) || {}).home) return winAlert("Downloads and Documents are system folders and can't be deleted.");
@@ -1497,33 +1569,39 @@ function iconEl(a, label, open, menu, m) { // m = { kind: app|folder|file, id, d
 }
 const gridPx = () => { const px = ICON_PX[getSettings().iconSize] || 42; return { cw: px + 38, rh: px + 50 }; };
 const cellOf = (el, pos) => el._cell || pos[el.dataset.key]; // the cell an icon is SHOWN in right now (while the window is too small for its saved cell this is another one)
+function deskPlan(box) { // how many cells the desktop has right now (cols, rows) and in the grid NEW cells are handed out in (aCols, aRows). When the window is far smaller than the screen (a tiny window, or a start before full screen) new cells are given as if the screen were full size, so the icons don't get squeezed into one corner and saved there.
+  const { cw, rh } = gridPx(), P = 8, W = box.clientWidth, H = box.clientHeight;
+  const cols = Math.max(1, Math.floor((W - P) / cw)), rows = Math.max(1, Math.floor((H - P) / rh));
+  const sw = (screen.width || 0) - Math.max(0, innerWidth - W), sh = (screen.height || 0) - Math.max(0, innerHeight - H); // what the desktop would measure in full screen: the screen minus the taskbar
+  const small = sw > 0 && sh > 0 && (W < sw * .6 || H < sh * .6);
+  return { cols, rows, aCols: small ? Math.max(cols, Math.floor((sw - P) / cw)) : cols, aRows: small ? Math.max(rows, Math.floor((sh - P) / rh)) : rows };
+}
 let layoutRetry = 0, layoutRz = 0;
-function layoutDesktop(icons, tries = 0) { // every desktop icon sits in a grid cell. A saved cell is only changed by you (drag, Sort by) or to give a NEW icon, or one that shares a cell with another icon, a free cell. An icon whose saved cell doesn't fit the window right now (smaller window, zoom, taskbar on another side, bigger icons) is only SHOWN in a free cell for the moment: its saved cell stays, so it goes back when the window is big enough again.
+function layoutDesktop(icons, tries = 0) { // every desktop icon sits in a grid cell. A saved cell is only changed by you (drag, Sort by) or to give a NEW icon, or one that shares a cell with another icon, a free cell. An icon whose saved cell doesn't fit the window right now (smaller window, zoom, taskbar on another side, bigger icons) is only SHOWN in a free cell for the moment: its saved cell stays, so it goes back when the window is big enough again. New cells are handed out in the full-size grid (deskPlan), and every saved cell stays reserved even while it is out of view, so a new icon never lands on one.
   const box = $("#icons"), { cw, rh } = gridPx(), P = 8;
   icons = icons.filter(el => el.dataset && el.dataset.key); clearTimeout(layoutRetry);
   if (!box.clientWidth || !box.clientHeight) { // not measured yet (boot, hidden): placing now would pile every icon into one cell and save that. Try again shortly.
     if (tries < 100) layoutRetry = setTimeout(() => { const live = icons.filter(el => el.isConnected); if (live.length) layoutDesktop(live, tries + 1); }, 300);
     return;
   }
-  const cols = Math.max(1, Math.floor((box.clientWidth - P) / cw)), rows = Math.max(1, Math.floor((box.clientHeight - P) / rh));
-  const pos = LS("pos", {}), taken = new Set(), shown = [], fresh = [], ck = (c, r) => c + "," + r;
+  const { cols, rows, aRows } = deskPlan(box);
+  const pos = LS("pos", {}), used = new Set(), shown = [], fresh = [], ck = (c, r) => c + "," + r;
   const place = (el, c, r) => { el._cell = { c, r }; el.style.left = P + c * cw + "px"; el.style.top = P + r * rh + "px"; };
   icons.forEach(el => {
     const p = pos[el.dataset.key];
     if (!p || !Number.isInteger(p.c) || !Number.isInteger(p.r) || p.c < 0 || p.r < 0) fresh.push(el); // no saved cell yet (a new icon): it gets one, and it is saved
-    else if (p.c >= cols || p.r >= rows) shown.push(el); // saved cell is outside the window right now: shown elsewhere for now, nothing saved
-    else if (taken.has(ck(p.c, p.r))) fresh.push(el); // two icons saved on one cell: the second one gets a free cell for good
-    else { taken.add(ck(p.c, p.r)); place(el, p.c, p.r); }
+    else if (used.has(ck(p.c, p.r))) fresh.push(el); // two icons saved on one cell: the second one gets a free cell for good
+    else { used.add(ck(p.c, p.r)); if (p.c >= cols || p.r >= rows) shown.push(el); else place(el, p.c, p.r); } // a saved cell outside the window right now: shown elsewhere for now, nothing saved
   });
-  let c = 0, r = 0;
-  const free = () => { while (taken.has(ck(c, r))) { if (++r >= rows) { r = 0; c++; } } taken.add(ck(c, r)); return { c, r }; };
-  shown.forEach(el => { const f = free(); place(el, f.c, f.r); }); // before the new ones, so these don't move when a new file is added
-  fresh.forEach(el => { const f = free(); pos[el.dataset.key] = f; place(el, f.c, f.r); });
+  const next = (cur, R) => { while (used.has(ck(cur.c, cur.r))) { if (++cur.r >= R) { cur.r = 0; cur.c++; } } used.add(ck(cur.c, cur.r)); return { c: cur.c, r: cur.r }; };
+  const give = { c: 0, r: 0 }, vis = { c: 0, r: 0 }, out = [];
+  fresh.forEach(el => { const f = next(give, aRows); pos[el.dataset.key] = f; if (f.c >= cols || f.r >= rows) out.push(el); else place(el, f.c, f.r); }); // the new cell is saved even when it is out of view
+  [...shown, ...out].forEach(el => { const f = next(vis, rows); place(el, f.c, f.r); }); // out of view: shown in a free cell for now (the ones that were already out of view first, so they don't move when a new file is added)
   if (fresh.length) save("pos", pos);
 }
 addEventListener("resize", () => { clearTimeout(layoutRz); layoutRz = setTimeout(() => layoutDesktop([...$("#icons").children]), 150); }); // a new window size (zoom, full screen, shelf) re-fits the icons at once; saved cells stay untouched
 function sortDesktop(k) { // lines the desktop icons up in a new order: Recycle Bin, apps, folders, then files by the chosen sort
-  const box = $("#icons"), { rh } = gridPx(), rows = Math.max(1, Math.floor((box.clientHeight - 8) / rh)), pos = LS("pos", {});
+  const box = $("#icons"), rows = deskPlan(box).aRows, pos = LS("pos", {});
   const els = [...box.children].filter(i => i.classList.contains("icon")), meta = i => i.dataset.kind === "file" ? fmeta().find(f => f.id === i.dataset.id) || {} : {};
   const nm = (a, b) => a.dataset.name.localeCompare(b.dataset.name, undefined, { numeric: true }), grp = i => i.dataset.id === "__bin" ? 0 : i.dataset.kind === "app" ? 1 : i.dataset.kind === "folder" ? 2 : 3;
   const by = { name: nm, type: (a, b) => kindOf(a.dataset.name).localeCompare(kindOf(b.dataset.name)) || extOf(a.dataset.name).localeCompare(extOf(b.dataset.name)), mod: (a, b) => (meta(b).mod || 0) - (meta(a).mod || 0), size: (a, b) => (meta(b).size || 0) - (meta(a).size || 0) }[k] || nm;
@@ -1691,6 +1769,7 @@ function fillItems(box, fl, fi, openFolder, list) {
     ...(!["text", "vsh", "html"].includes(kindOf(f.name)) && extOf(f.name) !== "svg" ? [["Open with Notepad", () => openApp(editApp(f))]] : []),
     ...(f.saved === false ? [["Save", () => { markSaved("file", f.id); renderIcons(); }]] : []),
     [isFav("file", f.id) ? "Remove from Favorites" : "Add to Favorites", () => toggleFav("file", f.id)], ["Rename", e => inlineRename(iconOf(e), "file", f.id)], ["Move to...", e => moveMenu(e, "file", f.id)],
+    ...(histOk(f.name) ? [["Previous versions...", () => openApp(histApp(f))]] : []),
     ["Delete", () => deleteFile(f.id)],
     ["Details", () => openApp(detailsApp("file", f.id, null, f.name))]], { kind: "file", id: f.id, exec: kindOf(f.name) === "vsh", del: () => deleteFile(f.id), cols: list ? [short(f.mod), fileKindName(f.name) + (extOf(f.name) ? " (." + extOf(f.name) + ")" : ""), fmt(f.size || 0)] : null })));
 }
@@ -2762,7 +2841,7 @@ async function notepad(root, os, id) {
     };
   }
   const menus = {
-    file: [["New", newDoc], ["Open...", openDlg], ["Save", save], ["Save As...", saveAs], ["Download", () => dlBlob(doc.name, blobOf(doc.name))], ["Exit", os.close]],
+    file: [["New", newDoc], ["Open...", openDlg], ["Save", save], ["Save As...", saveAs], ["Previous versions...", () => { const cf = doc.id && fmeta().find(x => x.id === doc.id); if (cf) openApp(histApp(cf)); else winAlert("Save the file first. Its previous versions are kept from the second time you save over it."); }], ["Download", () => dlBlob(doc.name, blobOf(doc.name))], ["Exit", os.close]],
     fmt: [[() => (ed.wrap === "off" ? "Word Wrap" : "✓ Word Wrap"), () => { ed.wrap = ed.wrap === "off" ? "soft" : "off"; }]]
   };
   q(".npm").onclick = e => {
@@ -3121,6 +3200,47 @@ const when = t => t ? new Date(t).toLocaleString() : "Unknown";
 const sizeStr = n => `${fmt(n || 0)} (${(n || 0).toLocaleString()} bytes)`;
 const detailsApp = (kind, id, a, name) => ({ builtin: 1, name: name + " properties", icon: "svg:info", color: "cyan", w: 460, h: 540, open: (root, os) => details(root, kind, id, a) });
 
+const histApp = f => ({ builtin: 1, name: f.name + " - previous versions", icon: "svg:text", color: "blue", w: 600, h: 560, open: (root, os) => histView(root, f.id) });
+function histView(root, id) { // lists the kept versions of one file; pick one to read it, restore it or save it as a new file
+  let sel = 0, busy = false;
+  const draw = async () => {
+    if (!root.isConnected) return;
+    const f = fmeta().find(x => x.id === id), list = histList(id);
+    if (!f) { root.innerHTML = `<div class="pad"><h2>File not found</h2><p>This file is gone, so its previous versions are gone too.</p></div>`; return; }
+    if (sel >= list.length) sel = Math.max(0, list.length - 1);
+    const total = list.reduce((n, v) => n + (+v.n || 0), 0), keep = histKeep();
+    root.innerHTML = `<div class="pad"><h2>${esc(f.name)}</h2><p>${keep ? `Each time you save over this file, its old text is kept (a new version at most every 5 minutes; the newest ${keep} stay).` : "File history is off, so no new versions are kept. Turn it on in Settings > Storage & backup."} Pick a version to read it, then restore it. The text the file has now is kept first, so a restore can be undone.</p>${list.length ? `<div class="hvl">${list.map((v, i) => `<div class="hvr${i === sel ? " on" : ""}" tabindex="0" data-i="${i}"><b>${esc(when(v.t))}</b><span>${fmt(+v.n || 0)}</span></div>`).join("")}</div><pre class="hvp">Loading...</pre><div class="hvb"><button data-a="restore">Restore this version</button><button data-a="copy">Save as a new file</button><button data-a="del">Delete this version</button></div><p>${list.length} version${list.length === 1 ? "" : "s"} (${fmt(total)}). <button data-a="all">Delete all versions of this file</button></p>` : `<p><b>No previous versions yet.</b></p><p>They appear when you save over this file.</p>`}</div>`;
+    const v = list[sel], box = root.querySelector(".hvp"); if (!v || !box) return;
+    const b = await dbGet(v.k, "files"), t = b && typeof b.text === "function" ? await b.text() : null;
+    if (box.isConnected) box.textContent = t === null ? "This version can't be read any more." : t.length > 20000 ? t.slice(0, 20000) + "\n..." : t;
+  };
+  root.onclick = async e => {
+    const r = e.target.closest(".hvr"); if (r) { sel = +r.dataset.i || 0; return draw(); }
+    const b = e.target.closest("[data-a]"); if (!b || busy) return;
+    const f = fmeta().find(x => x.id === id), list = histList(id), v = list[sel]; if (!f || (!v && b.dataset.a !== "all")) return;
+    busy = true;
+    try {
+      if (b.dataset.a === "restore") {
+        const open = [...wins.values()].some(w => w.app && w.app.fid === id);
+        if (await winDialog(`Restore the version from ${when(v.t)}?\n\nThe text ${f.name} has now is kept as a version first.${open ? "\n\nThis file is open in a window. Close it and open it again afterwards, and don't save in that window before, or it saves over the restored text." : "\n\nIf this file is open in Notes or an editor, close it and open it again afterwards."}`, [["Restore", "y"], ["Cancel", false]], "Restore version") === "y") {
+          if (await histRestore(id, v)) { sel = 0; notify(f.name, "Restored the version from " + when(v.t)); } else winAlert("That version can't be read any more, so nothing was changed.");
+        }
+      } else if (b.dataset.a === "copy") {
+        const bl = await dbGet(v.k, "files"); if (!bl || typeof bl.text !== "function") return winAlert("That version can't be read any more.");
+        const d = new Date(v.t), p2 = n => String(n).padStart(2, "0"), stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}.${p2(d.getMinutes())}`;
+        const nm = uniqueName(f.name.replace(/(\.[^.]*)?$/, ` (${stamp})$1`), null, f.parent || null);
+        if (await putFile(newId(), nm, new Blob([await bl.text()], { type: mimeOf(f.name) }), f.parent || null, true)) notify(f.name, "Saved as " + nm);
+      } else if (b.dataset.a === "del") {
+        if (await winDialog(`Delete the version from ${when(v.t)}? This can't be undone.`, [["Delete", "y", "danger"], ["Cancel", false]], "Delete version") === "y") await histDrop(id, [v.k]);
+      } else if (b.dataset.a === "all") {
+        if (await winDialog(`Delete all ${list.length} previous version${list.length === 1 ? "" : "s"} of ${f.name}? The file itself stays as it is. This can't be undone.`, [["Delete them", "y", "danger"], ["Cancel", false]], "Delete versions") === "y") await histDrop(id);
+      }
+    } finally { busy = false; }
+    draw();
+  };
+  root.onkeydown = e => { const r = e.target.closest && e.target.closest(".hvr"); if (r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); sel = +r.dataset.i || 0; draw(); } };
+  draw();
+}
 async function mediaInfo(f, k, blob) { // extra rows that depend on what's inside the file
   if (!blob) return [["Contents", "File data not found"]];
   if (k === "binary") return [["Contents", "Program file (can't be opened here)"]];
@@ -3250,6 +3370,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
       return `<h2>Storage &amp; backup</h2><h3>Storage</h3><div class="sbar"><i style="width:${Math.min(100, u / lim * 100)}%"></i></div><p>${fmt(u)} used of ${fmt(lim)}${u > lim ? " (over the limit)" : ""}</p><p id="est"></p><p id="keep"></p>
         <label>Storage limit<select data-k="limitMB" data-n="1" data-r="1">${opts([[128, "128 MB"], [256, "256 MB"], [512, "512 MB"], [1024, "1 GB"], [2048, "2 GB"]], s.limitMB)}</select></label>
         <label>Recycle Bin: delete items after<select data-k="binDays" data-n="1">${opts([[0, "Never (don't delete)"], [1, "1 day"], [3, "3 days"], [7, "1 week"], [14, "2 weeks"], [30, "1 month"], [180, "6 months"]], s.binDays)}</select></label>
+        <label>File history: previous versions kept per file<select data-k="histKeep" data-n="1">${opts([[0, "Off (keep none)"], [3, "3"], [5, "5"], [10, "10"], [20, "20"], [50, "50"]], s.histKeep)}</select></label><p>Saving over a text file keeps its old text; right-click the file and choose Previous versions to read or restore one. A new version is kept at most every 5 minutes, and only for files up to 256 KB. They take ${fmt(histBytes())} now, count toward the limit above and are not in Export. <button data-act="histclear">Delete all file history</button></p>
         <label>Opening speed limiter<select data-k="limiter">${opts([["off", "Off (instant)"], ["low", "Low"], ["med", "Medium"], ["high", "High"]], s.limiter)}</select></label><p>Big files and apps open one at a time behind a progress bar. Small ones still open instantly.</p>
         <h3>Biggest items</h3>${items.slice(0, bigAll ? 100 : 5).map(x => `<div class="item row"><div style="flex:1;overflow:hidden"><b>${esc(x.n)}</b><small>${fmt(x.size)}</small></div><button data-act="${x.act}" data-i="${esc(x.id)}">${x.b}</button></div>`).join("") || "<p>Nothing stored yet.</p>"}${items.length > 5 ? `<button data-act="bigtoggle">${bigAll ? "Show less" : `Show more (${Math.min(items.length, 100) - 5} more)`}</button>` : ""}
         <h3>Other data on this site</h3><p>Saves kept by games and other pages on this site are not VUS-OS files, so they are not in the list above. Press the button to measure them.</p>${siteMeas ? siteMeas.dbs.map(x => `<div class="item row"><div style="flex:1;overflow:hidden"><b>${esc(x.name)}</b><small>${x.size < 0 ? "couldn't be read right now" : fmt(x.size) + " · " + x.rows + " rows"}</small></div>${!GUEST && oldVuslDb(x.name, siteMeas.dbs.map(d => d.name)) ? `<button data-act="rmold" data-i="${esc(x.name)}">Remove old copy</button>` : ""}</div>`).join("") || "<p>No saved data from other pages.</p>" : ""}<button data-act="measure">${siteMeas ? "Measure again" : "Measure saved data from other pages"}</button> <span id="meas"></span>
@@ -3339,6 +3460,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     else if (d.sw) { set({ accent: d.sw }); draw(); }
     else if (d.act === "delf") winConfirm("Delete this file permanently? (It skips the Recycle Bin.)", "Delete").then(ok => ok && deleteFile(d.i, true).then(draw));
     else if (d.act === "delc") clearCache(d.i).then(draw);
+    else if (d.act === "histclear") winDialog("Delete all previous versions of all files? The files themselves stay as they are. This can't be undone.", [["Delete file history", "y", "danger"], ["Cancel", false]], "File history").then(async c => { if (c === "y") { await histClear(); draw(); } });
     else if (d.act === "bigtoggle") { bigAll = !bigAll; draw(); }
     else if (d.act === "rmold") rmOldDb(d.i).then(draw);
     else if (d.act === "measure") { t.disabled = true; const m = box.querySelector("#meas"); measureSite(n => { if (m) m.textContent = "Measuring " + n + "..."; }).then(() => { if (root.isConnected) draw(); }); }
@@ -3516,7 +3638,7 @@ const WHATSNEW = { builtin: 1, single: 1, name: "What's new", icon: "svg:info", 
   root.innerHTML = `<div class="pad"><h2>What's new</h2><p style="font-size:12px;color:var(--mute)">You have Version-${esc(OS_VERSION)}</p>` + (list.length ? list.map(e => { const t = verTime(e.v), tag = t === me ? "Installed" : t > me ? "Newer than yours" : ""; return `<div style="border-top:1px solid var(--bd);padding-top:10px"><b>Version-${esc(e.v)}</b>${tag ? ` <span style="font-size:11px;color:var(--ac2)">${tag}</span>` : ""}${e.notes.map(n => `<p style="font-size:13px;margin-top:4px">• ${esc(n)}</p>`).join("")}</div>`; }).join("") : '<p style="font-size:13px">The update log could not be loaded. Connect to the internet once and it will be saved for offline use.</p>') + "</div>";
 }};
 const CURSOR_DEFAULTS = { cursorMode: "default", cursorColor: "#ffffff", cursorSize: 24, cursorImg: "", cursorHot: "tl", cirR: 12, cirFill: "#ffffff", cirNoFill: false, cirAlpha: 100, cirW: 2, cirStroke: "#000000", cirNoStroke: false, chUp: true, chDown: true, chLeft: true, chRight: true, chW: 2, chLen: 14, chGap: 0, chColor: "#ffffff", chOutline: true }; // Settings > Cursor. "default" = the normal cursor, so new users see no change
-const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, reopenWins: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, textScale: 100, motion: "auto", contrast: false, focusRing: true, dnd: false, showIcons: true, askMulti: true, sndMouse: false, sndKey: false, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", dlSource: "auto", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
+const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, reopenWins: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, histKeep: 10, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, textScale: 100, motion: "auto", contrast: false, focusRing: true, dnd: false, showIcons: true, askMulti: true, sndMouse: false, sndKey: false, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", dlSource: "auto", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
 // ----- Click and key sounds: one mouse click sound and one key sound. The two files (assets/sounds/mouseclick.wav and assets/sounds/keyclick.wav in the repo, listed in C:\System; to change a sound, replace the file under the same name and change OS_VERSION, because the OS only downloads them again after an update) are fetched once and kept in the OS, so they work offline; until then a built-in beep plays. The pitch changes a little on every play so it doesn't sound repetitive. Settings > Cursor: on / off, volume and your own sound for each -----
 const SND_FILES = { mouse: "assets/sounds/mouseclick.wav", key: "assets/sounds/keyclick.wav" }, SND_MAXSEC = 3, SND_MAXBYTES = 1.5e6;
 const sndK = k => k === "mouse" ? { on: "sndMouse", vol: "sndMouseVol", cus: "sndMouseCus" } : { on: "sndKey", vol: "sndKeyVol", cus: "sndKeyCus" };
@@ -4112,7 +4234,7 @@ const lockSection = () => {
 };
 
 // ===================== BACKUP: EXPORT / IMPORT =====================
-const SETTING_GROUPS = { appearance: ["appIcons", "site", "theme", "accent", "bgMode", "bgColor", "bgLink", "bgFile", "iconSize", "taskSearch", "taskLabels", "taskPos", "lockLayout", "lockDigital", "lockDate", "lockAnalog", "lockSeconds", "lockBattery", "lockW", "deskW", "deskWBg", "textScale", "motion", "contrast", "focusRing"], clock: ["hour24", "clockSeconds", "clockWeekday"], cursor: Object.keys(CURSOR_DEFAULTS), windows: ["snap", "reopenWins", "rememberWin", "keys", "keysFile", "keysEdit"], system: ["autoUpdate", "dlSource", "limiter", "limitMB", "binDays", "userName", "userPic", "userBirthday"] };
+const SETTING_GROUPS = { appearance: ["appIcons", "site", "theme", "accent", "bgMode", "bgColor", "bgLink", "bgFile", "iconSize", "taskSearch", "taskLabels", "taskPos", "lockLayout", "lockDigital", "lockDate", "lockAnalog", "lockSeconds", "lockBattery", "lockW", "deskW", "deskWBg", "textScale", "motion", "contrast", "focusRing"], clock: ["hour24", "clockSeconds", "clockWeekday"], cursor: Object.keys(CURSOR_DEFAULTS), windows: ["snap", "reopenWins", "rememberWin", "keys", "keysFile", "keysEdit"], system: ["autoUpdate", "dlSource", "limiter", "limitMB", "binDays", "histKeep", "userName", "userPic", "userBirthday"] };
 // ----- save data from other pages (games etc.) and encrypted passwords -----
 const bytesToB64 = u8 => { let t = ""; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
 const b64ToBytes = t => { if (typeof Uint8Array.fromBase64 === "function") { try { return Uint8Array.fromBase64(t); } catch { /* use the slower way below */ } } const s = atob(t), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }; // (the old Uint8Array.from(atob(t), fn) built a huge list first and could run a tab out of memory on a big saved file)
@@ -5029,7 +5151,7 @@ function purgeBin(all = false) { // removes items older than the "delete after" 
   const b = getBin(), old = x => all || x.del < Date.now() - days * 864e5, dead = b.files.filter(old);
   if (!dead.length && !b.folders.some(old)) return;
   dead.forEach(f => dbDel(f.id, "files"));
-  putBin({ files: b.files.filter(f => !old(f)), folders: b.folders.filter(f => !old(f)) });
+  putBin({ files: b.files.filter(f => !old(f)), folders: b.folders.filter(f => !old(f)) }); setTimeout(histSweep, 0);
 }
 const binKids = (b, id) => { const ids = [id]; for (let i = 0; i < ids.length; i++) b.folders.forEach(x => { if (x.parent === ids[i] && !ids.includes(x.id)) ids.push(x.id); }); return ids; };
 function binRestore(kind, id) { // goes back where it was, or to the desktop if that folder is gone; renames if the name is taken
@@ -5051,7 +5173,7 @@ function binDelete(kind, id) {
   const b = getBin(), ids = kind === "folder" ? binKids(b, id) : [id];
   const files = kind === "file" ? b.files.filter(f => f.id === id) : b.files.filter(f => ids.includes(f.parent));
   files.forEach(f => dbDel(f.id, "files"));
-  putBin({ files: b.files.filter(f => !files.includes(f)), folders: kind === "folder" ? b.folders.filter(x => !ids.includes(x.id)) : b.folders });
+  putBin({ files: b.files.filter(f => !files.includes(f)), folders: kind === "folder" ? b.folders.filter(x => !ids.includes(x.id)) : b.folders }); setTimeout(histSweep, 0);
 }
 async function emptyBin() {
   const b = getBin(); if (!b.files.length && !b.folders.length) return;
@@ -5803,7 +5925,8 @@ async function softRestart() { // closes everything and boots again without relo
 // Remembers which windows are open so an update can bring them back. Apps the update removed simply don't come back.
 const SYS_APPS = () => [EXPLORER, SETTINGS, STORE, UPDATES, TASKMGR, VMAPP, BIN];
 const snapshotWins = () => [...wins.values()].map(w => {
-  const a = w.app, s = w.el.style, o = { z: +s.zIndex, l: s.left, t: s.top, w: s.width, h: s.height, max: w.el.classList.contains("max"), min: w.el.classList.contains("min"), top: !!w.onTop };
+  const a = w.app, s = w.el.style, q = w.el.dataset.snap ? geoOf(w.el) : wantGeo(w.el), o = { z: +s.zIndex, l: q.l + "px", t: q.t + "px", w: q.w + "px", h: q.h + "px", max: w.el.classList.contains("max"), min: w.el.classList.contains("min"), top: !!w.onTop }; // the size and place you WANT, not the smaller one a tiny desktop shows right now
+  if (w.el.dataset.snap) { o.snap = w.el.dataset.snap; o.restore = w.el.dataset.restore || ""; }
   if (catalog.includes(a)) return { ...o, key: key(a) };
   if (SYS_APPS().includes(a)) return { ...o, sys: a.name };
   if (a.fid) return { ...o, fid: a.fid };
@@ -5822,7 +5945,8 @@ function restoreWins(list) { // from an update (sessionStorage) or, given a list
     if (!a) return;
     const before = wins.size; openApp(a); const w = [...wins.values()].pop(); if (!w || wins.size === before) return; // (an app that opens in a new tab makes no window)
     made++;
-    if (px(o.w) && px(o.h)) Object.assign(w.el.style, { width: fit(o.w, 300, D.clientWidth) + "px", height: fit(o.h, 200, D.clientHeight) + "px", left: fit(o.l, 0, D.clientWidth - 80) + "px", top: fit(o.t, 0, D.clientHeight - 32) + "px" }); // kept on this screen, in case it was saved on a bigger one
+    if (px(o.w) && px(o.h)) { setWant(w.el, { l: fit(o.l, -10000, 10000), t: fit(o.t, -10000, 10000), w: fit(o.w, 300, 10000), h: fit(o.h, 200, 10000) }); fitWin(w.el); } // shown inside this desktop, in case it was saved on a bigger one; the saved size and place are kept for when there is room
+    if (o.snap === "l" || o.snap === "r") { w.el.dataset.snap = o.snap; w.el.dataset.restore = typeof o.restore === "string" && o.restore ? o.restore : JSON.stringify({ w: 760, h: 520 }); snapGeo(w.el); }
     w.el.classList.toggle("max", !!o.max); if (o.top) toggleOnTop(w.id);
     if (o.min) { w.el.classList.add("min"); w.task.classList.remove("active"); }
   });
@@ -6020,7 +6144,7 @@ Promise.all([Promise.race([bootWork().catch(() => false), new Promise(r => setTi
     if (ok) save("seeded", true);
   }
   renderIcons(); renderPins();
-  const upd = !!sessionStorage.getItem("vos_restore"); let resumed = upd; if (upd) restoreWins(); else resumed = reopenWins(); winsReady = true; winSaveSoon(); setTimeout(calRemind, 5000); setInterval(calRemind, 30000); autoUpdate(false, upd); remindUpdates(); setTimeout(remindBackup, 4000); /* (a little later, so the lock screen is already up and the reminder waits for it) */ setTimeout(keepStartup, 6000); checkOsUpdate(); if (!resumed) runStartup(); // background; skipped when auto update is off
+  const upd = !!sessionStorage.getItem("vos_restore"); let resumed = upd; if (upd) restoreWins(); else resumed = reopenWins(); winsReady = true; winSaveSoon(); setTimeout(calRemind, 5000); setTimeout(histSweep, 8000); setInterval(calRemind, 30000); autoUpdate(false, upd); remindUpdates(); setTimeout(remindBackup, 4000); /* (a little later, so the lock screen is already up and the reminder waits for it) */ setTimeout(keepStartup, 6000); checkOsUpdate(); if (!resumed) runStartup(); // background; skipped when auto update is off
   if (sessionStorage.getItem("vos_ok")) sessionStorage.removeItem("vos_ok"); else lockNow();
   $("#boot").classList.add("hide");
   setTimeout(() => $("#boot").remove(), 550);
