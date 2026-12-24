@@ -72,7 +72,7 @@ function workerMain() { // the whole Python world lives in this worker, so a stu
   const ask = p => new Promise(r => { pend = r; post("input", p); });
   const origFetch = self.fetch.bind(self), origImport = self.importScripts.bind(self), urlMap = {};
   self.fetch = async (input, init) => { // files from the saved runtime come from Cache Storage (so Python works offline); new ones are saved as they download
-    const url = typeof input === "string" ? input : input.url;
+    const url = typeof input === "string" ? input : (input && input.url) || String(input); // Pyodide asks for python_stdlib.zip and pyodide.asm.wasm with a URL object (no .url on it), so a URL object has to become its address text too, or those two files were never found in the saved copy
     try {
       const c = await caches.open(cacheName), hit = await c.match(url);
       if (hit) return hit;
@@ -84,6 +84,11 @@ function workerMain() { // the whole Python world lives in this worker, so a stu
   async function boot() {
     if (py) return;
     post("status", "Starting Python...");
+    if (!navigator.onLine) { // offline: every runtime file must already be saved, otherwise say so now instead of waiting for a download that can't happen
+      const c = await caches.open(cacheName), miss = [];
+      for (const f of ["pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"]) if (!(await c.match(base + f))) miss.push(f);
+      if (miss.length) throw new Error("Python's files are not saved on this device yet (missing: " + miss.join(", ") + "). Connect to the internet and run: install python");
+    }
     for (const f of ["pyodide.js", "pyodide.asm.js"]) {
       const r = await self.fetch(base + f);
       if (!r.ok) throw new Error("Could not load " + f + " (" + r.status + "). Try: install python");
@@ -148,7 +153,7 @@ async function selfTest() { // runs one tiny program so a broken download shows 
 }
 
 export default {
-  id: "python", name: "Python", version: "1", runtime: "pyodide-" + PY_VERSION,
+  id: "python", name: "Python", version: "2", runtime: "pyodide-" + PY_VERSION,
 
   async install(h) { // h = { say(text), status(text) }. Returns "installed" or "current" (nothing new was needed)
     for (const n of await caches.keys()) if (n.startsWith("vus-python-") && n !== CACHE) await caches.delete(n); // an older runtime is replaced

@@ -181,7 +181,7 @@ input,select,button{font-family:var(--font)}
 .card button{align-self:flex-start}
 .st{display:flex;height:100%;background:var(--el)}
 .stn{width:170px;flex-shrink:0;border-right:1px solid var(--bd);padding:8px 0;overflow-y:auto}
-.stn div{padding:10px 14px;cursor:default;font-size:13px;border-left:3px solid transparent}
+.stn div{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:default;font-size:13px;border-left:3px solid transparent}.stn div svg{flex-shrink:0}.stn div.on svg{color:var(--ac)}
 .stn div:hover{background:rgba(255,255,255,.08)}
 .stq{width:calc(100% - 16px);margin:0 8px 8px;box-sizing:border-box}
 .stres{display:block;width:100%;text-align:left;margin:4px 0}.stres small{display:block;opacity:.65}
@@ -195,7 +195,7 @@ input,select,button{font-family:var(--font)}
 .stc button:hover{background:#444}.stc p{font-size:12px;color:var(--mute)}
 .sth{display:flex;flex-wrap:wrap;gap:10px}
 .stt{display:flex;flex-direction:column;gap:6px;width:150px;height:96px;padding:12px;background:var(--card);border:1px solid transparent;cursor:default;font-size:13px}
-.stt:hover{border-color:var(--ac)}.stt span{font-size:26px}
+.stt:hover{border-color:var(--ac)}.stt span{display:flex;color:var(--ac)}
 .sbar{height:10px;background:#444}.sbar i{display:block;height:100%;background:var(--ac)}
 .sws{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.sw{width:28px;height:28px;border:2px solid transparent;cursor:default}.sw.on{border-color:#fff}
 .fxw{height:100%;display:flex;flex-direction:column;background:var(--el)}
@@ -204,8 +204,8 @@ input,select,button{font-family:var(--font)}
 .fx{position:relative}
 .marq{position:absolute;border:1px solid var(--ac);background:color-mix(in srgb,var(--ac) 30%,transparent);pointer-events:none;z-index:5}
 .icon.dragging{pointer-events:none;opacity:.4}.dragghost{box-shadow:0 4px 14px rgba(0,0,0,.45);opacity:.9}.dragcount{position:fixed;left:0;top:0;z-index:2147483200;pointer-events:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--ac,#0078d7);color:#fff;font:600 12px/22px system-ui,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.5)}
-.icon.lnk .gl{position:relative}.icon.lnk .gl::after{content:"↗";position:absolute;left:0;bottom:0;width:14px;height:14px;background:#fff;color:#0078d7;border:1px solid #0078d7;border-radius:2px;font-size:10px;line-height:13px;text-align:center}
-.icon.row.lnk .gl::after{width:9px;height:9px;font-size:7px;line-height:8px}
+.icon.lnk .gl{position:relative}.icon.lnk .gl::after{content:"";position:absolute;left:0;bottom:0;width:14px;height:14px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230078d7' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17L17 7M8.5 7H17v8.5'/%3E%3C/svg%3E") center/10px 10px no-repeat;border:1px solid #0078d7;border-radius:2px}
+.icon.row.lnk .gl::after{width:9px;height:9px;background-size:6px 6px}
 .icon.cut{opacity:.5}
 .rn{width:100%;font:inherit;font-size:12px;background:#fff;color:#000;border:1px solid var(--ac);padding:1px 2px;text-align:center;outline:none;user-select:text}
 .fxb{flex:1;display:flex;min-height:0}
@@ -436,7 +436,7 @@ input,select,button,textarea{font-size:13.33px} /* the browser's own size, writt
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.22.2026 6:12 AM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.23.2026 2:27 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -578,7 +578,20 @@ const SVG = {
   gallery: ln('M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6') + '<circle cx="8.5" cy="9" r="1.3" fill="currentColor"/>',
   calculator: ln('M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8v3H8zM8 14h2M12 14h2M8 17.5h2M12 17.5h2M16 14v3.5'),
   calendar: ln('M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'),
-  clock: ln('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2')
+  clock: ln('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2'),
+  // Settings pages (line icons: they follow the text colour, so both themes and the accent colour work)
+  st_home: ln('M3 11.5L12 4l9 7.5M5.5 10v10h4.5v-6h4v6h4.5V10'),
+  st_user: ln('M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20.5c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5'),
+  st_lock: ln('M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3M12 15v2.5'),
+  st_person: ln('M12 3.5c-4.7 0-8.5 3.5-8.5 8s3.8 8.5 8.5 8.5c1.3 0 2-.8 2-1.7 0-.9-.7-1.4-.7-2.3 0-.9.7-1.5 1.7-1.5H17c2 0 3.5-1.5 3.5-3.5 0-4.3-3.8-7.5-8.5-7.5zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01'),
+  st_widgets: ln('M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z'),
+  st_cursor: ln('M6 3.5v14.5l3.8-3.6 2.6 5.6 2.6-1.2-2.6-5.5 5.2-.2z'),
+  st_taskbar: ln('M3.5 5h17v14h-17zM3.5 15h17M7 17.2h.01M10 17.2h.01'),
+  st_apps: ln('M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 13v8M13 17h8'),
+  st_time: ln('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2'),
+  st_access: ln('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5h.01M7.5 10.5l4.5 1 4.5-1M12 11.5V15M12 15l-2.5 4M12 15l2.5 4'),
+  st_storage: ln('M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6'),
+  st_system: ln('M3.5 5h17v11h-17zM9 20h6M12 16v4')
 };
 const svgI = (n, s) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}">${SVG[n] || ""}</svg>`;
 const glyph = (a, s = ICON_PX[getSettings().iconSize] || 42) => { const ci = (LS("settings", {}).appIcons || {})[key(a)]; if (ci) return `<div class="gl" style="width:${s}px;height:${s}px"><img src="${esc(ci)}" alt="" draggable="false" style="width:100%;height:100%;object-fit:contain"></div>`; /* a custom logo from Settings > Apps */ if (String(a.icon || "").startsWith("svg:")) return `<div class="gl" style="width:${s}px;height:${s}px">${svgI(a.icon.slice(4), s)}</div>`; const [bg, fg] = solid(a); return `<div class="gl" style="width:${s}px;height:${s}px;font-size:${Math.round(s * .42)}px;background:${bg};color:${fg}">${esc(a.icon || a.name.slice(0, 2).toUpperCase())}</div>`; };
@@ -3348,14 +3361,14 @@ const gitTokBox = () => { // the "GitHub token" part of Settings > System
         <p>Backups: the token goes into an export only when you turn on Passwords and logins there, and it is encrypted with your passphrase. The Languages and Git settings switch saves your Git name and email, never the token.</p>`;
 };
 const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings", color: "cyan", open(root) {
-  const NAV = [["home", "🏠", "Home"], ["user", "👤", "User"], ["lock", "🔒", "Lock screen"], ["person", "🎨", "Personalization"], ["widgets", "🧰", "Widgets"], ["cursor", "🖱️", "Cursor"], ["taskbar", "▬", "Taskbar"], ["apps", "🧩", "Apps"], ["time", "🕒", "Time & language"], ["access", "👁️", "Accessibility"], ["storage", "💾", "Storage & backup"], ["system", "💻", "System"]];
+  const NAV = [["home", "st_home", "Home"], ["user", "st_user", "User"], ["lock", "st_lock", "Lock screen"], ["person", "st_person", "Personalization"], ["widgets", "st_widgets", "Widgets"], ["cursor", "st_cursor", "Cursor"], ["taskbar", "st_taskbar", "Taskbar"], ["apps", "st_apps", "Apps"], ["time", "st_time", "Time & language"], ["access", "st_access", "Accessibility"], ["storage", "st_storage", "Storage & backup"], ["system", "st_system", "System"]]; // [page, icon name in the SVG table, label]
   let page = settingsStart, bigAll = false, wTab = "desk", keepMsg = ""; settingsStart = "home"; settingsNav = p => { page = p; draw(); };
   root.innerHTML = '<div class="st"><div class="stn"><input class="stq" type="search" placeholder="Search settings" autocomplete="off"><nav></nav></div><div class="stc"></div></div>';
   const nav = root.querySelector(".stn nav"), box = root.querySelector(".stc"), q = root.querySelector(".stq"), SEL = "label,h3,button,p"; let hits = null;
   const set = p => { save("settings", { ...getSettings(), ...p }); if (Object.keys(p).every(k => /^(cursor|cir|ch)[A-Z]/.test(k))) { applyCursor(); return; } applyTheme(); if ("deskWBg" in p) dwRender(); tick(); drawAvatar(); if (p.autoUpdate === true) autoUpdate(true); if ("binDays" in p) { purgeBin(); renderIcons(); } if ("reopenWins" in p) winSaveNow(); if ("dlSource" in p) dlChanged(); };
   const opts = (list, cur) => list.map(([v, l]) => `<option value="${esc(String(v))}" ${String(v) === String(cur) ? "selected" : ""}>${esc(l)}</option>`).join("");
   const pages = {
-    home: () => `<h2>Settings</h2><div class="sth">${NAV.slice(1).map(([k, i, l]) => `<div class="stt" data-go="${k}"><span>${i}</span>${l}</div>`).join("")}</div>`,
+    home: () => `<h2>Settings</h2><div class="sth">${NAV.slice(1).map(([k, i, l]) => `<div class="stt" data-go="${k}"><span>${svgI(i, 28)}</span>${l}</div>`).join("")}</div>`,
     user: () => { const s = getSettings();
       if (GUEST) return `<h2>User</h2><p>You are in Guest mode. Your name, picture and birthday are separate from the main user's, and nothing here is kept.</p>${lockSection()}`;
       return `<h2>User</h2><h3>Profile</h3><div class="item row"><div style="width:64px;height:64px;border-radius:50%;overflow:hidden;background:rgba(128,128,128,.25);display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0">${s.userPic ? `<img src="${esc(s.userPic)}" alt="" style="width:100%;height:100%;object-fit:cover">` : "\ud83d\udc64"}</div><div style="flex:1"><b>Profile picture</b><small>Shown on the lock screen and at the top of the Start menu.</small></div><button data-act="avup">${s.userPic ? "Change..." : "Choose..."}</button>${s.userPic ? ` <button data-act="avrm">Remove</button>` : ""}</div>
@@ -3444,7 +3457,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
   };
   const draw = () => {
     q.value = ""; hits = null;
-    nav.innerHTML = NAV.map(([k, i, l]) => `<div data-go="${k}" class="${k === page ? "on" : ""}">${i}&nbsp; ${l}</div>`).join("");
+    nav.innerHTML = NAV.map(([k, i, l]) => `<div data-go="${k}" class="${k === page ? "on" : ""}">${svgI(i, 18)}<span>${l}</span></div>`).join("");
     box.innerHTML = pages[page]();
     if (page === "storage" && !GUEST) keepState().then(st => { // is the data protected from the browser's own cleanup? (nothing is shown when the browser can't say)
       const el = box.querySelector("#keep"); if (!el || st === null) return;
