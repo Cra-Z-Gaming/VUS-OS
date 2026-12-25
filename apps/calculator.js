@@ -74,6 +74,8 @@ const show = v => String(parseFloat(v.toPrecision(12))); // 0.1 + 0.2 shows 0.3
 // ---------- the window ----------
 export default {
   open(root, os) {
+    const IC = (n, s, pos, t) => os.icon ? os.icon(n, s, pos) : t || ""; // a small SVG icon from the OS (an older VUS-OS has none: the old text symbol t is shown instead)
+
     const css = `
 .cl{display:flex;flex-direction:column;height:100%;background:var(--el);color:var(--fg);font-family:'Segoe UI',system-ui,sans-serif;font-size:13px}
 .cl button{font-family:inherit;border:1px solid var(--bd);background:rgba(128,128,128,.12);color:var(--fg);cursor:pointer;border-radius:0}
@@ -97,7 +99,7 @@ export default {
 .cl-hi:hover{background:rgba(128,128,128,.15)}.cl-hi small{display:block;color:var(--dim);font-size:11px;overflow:hidden;text-overflow:ellipsis}.cl-hi b{font-size:15px;font-weight:500}
 .cl-hn{padding:12px;color:var(--dim);font-size:12px}
 .cl-hist>button{margin:6px;padding:5px;font-size:12px}`;
-    const STD = [["C", "clear", "op"], ["⌫", "back", "op"], ["%", "%", "op"], ["÷", "÷", "op"], ["7"], ["8"], ["9"], ["×", "×", "op"], ["4"], ["5"], ["6"], ["−", "−", "op"], ["1"], ["2"], ["3"], ["+", "+", "op"], ["(", "(", "op"], ["0"], [".", "."], [")", ")", "op"], ["=", "eq", "eq"]];
+    const STD = [["C", "clear", "op"], [IC("ui_backspace", 18, "o", "⌫"), "back", "op"], ["%", "%", "op"], ["÷", "÷", "op"], ["7"], ["8"], ["9"], ["×", "×", "op"], ["4"], ["5"], ["6"], ["−", "−", "op"], ["1"], ["2"], ["3"], ["+", "+", "op"], ["(", "(", "op"], ["0"], [".", "."], [")", ")", "op"], ["=", "eq", "eq"]];
     const SCI = [["sin", "sin("], ["cos", "cos("], ["tan", "tan("], ["π", "π"], ["asin", "asin("], ["acos", "acos("], ["atan", "atan("], ["e", "e"], ["ln", "ln("], ["log", "log("], ["√", "√("], ["xʸ", "^"], ["x²", "^2"], ["n!", "!"], ["|x|", "abs("], ["Ans", "Ans"]];
     const btn = ([l, k, c]) => `<button data-k="${(k || l).replace(/"/g, "&quot;")}" class="${c || ""}">${l}</button>`;
     root.innerHTML = `<style>${css}</style><div class="cl">

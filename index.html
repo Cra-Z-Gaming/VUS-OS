@@ -193,6 +193,7 @@ input,select,button{font-family:var(--font)}
 .stc input[type=checkbox]{width:18px;height:18px;accent-color:var(--ac)}.stc input[type=color]{padding:0;width:44px;height:28px}
 .stc button{padding:6px 14px;border:1px solid #666;background:#333;color:#fff;font-size:12px;cursor:default;align-self:flex-start}
 .stc button:hover{background:#444}.stc p{font-size:12px;color:var(--mute)}
+.stc .wlps{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}.stc .wlp{width:132px;height:76px;padding:0;border:2px solid #666;position:relative;overflow:hidden;cursor:pointer}.stc .wlp span{position:absolute;left:0;right:0;bottom:0;padding:2px 6px;font-size:11px;background:rgba(0,0,0,.55);color:#fff;text-align:left}.stc .wlp.on{border-color:var(--ac2);outline:2px solid var(--ac2)}.stc .wlp:hover{border-color:#aaa}
 .sth{display:flex;flex-wrap:wrap;gap:10px}
 .stt{display:flex;flex-direction:column;gap:6px;width:150px;height:96px;padding:12px;background:var(--card);border:1px solid transparent;cursor:default;font-size:13px}
 .stt:hover{border-color:var(--ac)}.stt span{display:flex;color:var(--ac)}
@@ -337,7 +338,8 @@ input,select,button{font-family:var(--font)}
 .tmtable th{text-align:left;color:var(--mute);font-weight:400;padding:6px 8px;border-bottom:1px solid var(--bd)}
 .tmtable td{padding:7px 8px}.tmtable tr:hover td{background:rgba(128,128,128,.12)}.tmtable tr.on td{background:color-mix(in srgb,var(--ac) 35%,transparent)}
 .tmb .sbar{height:10px;background:rgba(128,128,128,.3)}.tmb .sbar i{display:block;height:100%;background:var(--ac)}
-.win.ontop .wt::before{content:"📌 "}
+.win.ontop .wt::before{content:"";display:inline-block;width:11px;height:11px;margin-right:6px;vertical-align:-1px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6l-1 5 3 3v2H7v-2l3-3zM12 13v8'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 3h6l-1 5 3 3v2H7v-2l3-3zM12 13v8'/%3E%3C/svg%3E") center/contain no-repeat}
+.ico{vertical-align:-2px;flex:none;margin-right:5px;pointer-events:none}.ico.a{margin:0 0 0 5px}.ico.o,.avd .ico{margin:0}.fxs .tg .ico{margin:0;vertical-align:middle}.st-av .avd,.avd{display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(128,128,128,.3);color:inherit}.st-av .avd{width:30px;height:30px}.xp .xt .ico{transition:transform .12s}.xp .xt.open .ico{transform:rotate(90deg)}
 .bar .pinb{width:36px}.bar .pinb svg{opacity:.5}.bar .pinb:hover svg{opacity:.9}.win.ontop .bar .pinb{color:var(--ac2)}.win.ontop .bar .pinb svg{opacity:1}
 #curs{position:fixed;left:0;top:0;pointer-events:none;z-index:2147483647;display:none;will-change:transform}#curs *{display:block;pointer-events:none}
 html.ccur,html.ccur *{cursor:none !important}
@@ -436,7 +438,7 @@ input,select,button,textarea{font-size:13.33px} /* the browser's own size, writt
 const APPS_JSON = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS/refs/heads/main/apps.json";
 const OS_REPO   = "https://raw.githubusercontent.com/Cra-Z-Gaming/VUS-OS/refs/heads/main/";
 const OS_FIRST  = "raw"; // which host the OS's own files (index.html, upd.txt, apps.json, native apps, languages, sounds) try first, until one host fails: "raw" = GitHub (a push shows up at once), "cdn" = jsDelivr (a push can take up to 12 hours to show up). Apps from apps.json always try jsDelivr first. See "Download hosts" below
-const OS_VERSION = "12.23.2026 2:27 PM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
+const OS_VERSION = "12.25.2026 3:04 AM"; // release date and time (m.d.yyyy h:mm AM/PM). Change it when you release a new index.html. It's the only place the version lives, and this line must keep this exact shape: const OS_VERSION = "...";
 
 // Native apps: a .js file that does `export default { open(root, os) {...} }`.
 // Point "url" at any raw link; update the link here when you edit an app.
@@ -446,7 +448,8 @@ const NATIVE = [
   { name: "Gallery", url: OS_REPO + "apps/gallery.js", desc: "Photos, videos and music from your Files", icon: "svg:gallery", color: "violet", category: "tools", type: "native" },
   { name: "Calculator", url: OS_REPO + "apps/calculator.js", desc: "Standard and scientific calculator with history", icon: "svg:calculator", color: "blue", category: "tools", type: "native" },
   { name: "Clock", url: OS_REPO + "apps/clock.js", desc: "World clocks, timer, stopwatch and alarms", icon: "svg:clock", color: "cyan", category: "tools", type: "native" },
-  { name: "Calendar", url: OS_REPO + "apps/calendar.js", desc: "Month, week, day, year and agenda views, repeating events, notifications and holidays", icon: "svg:calendar", color: "blue", category: "tools", type: "native", w: 980, h: 660 }
+  { name: "Calendar", url: OS_REPO + "apps/calendar.js", desc: "Month, week, day, year and agenda views, repeating events, notifications and holidays", icon: "svg:calendar", color: "blue", category: "tools", type: "native", w: 980, h: 660 },
+  { name: "Voice Memos", url: OS_REPO + "apps/voicememos.js", desc: "Record, play, rename and download voice recordings", icon: "svg:voice", color: "rose", category: "tools", type: "native", w: 760, h: 520 }
 ];
 const SEED = ["Notes", "VUS Launcher"]; // installed on first run
 // "What's new" is read from upd.txt in the OS repo (newest version at the top).
@@ -578,7 +581,45 @@ const SVG = {
   gallery: ln('M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6') + '<circle cx="8.5" cy="9" r="1.3" fill="currentColor"/>',
   calculator: ln('M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8v3H8zM8 14h2M12 14h2M8 17.5h2M12 17.5h2M16 14v3.5'),
   calendar: ln('M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'),
+  voice: ln('M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6'), // Voice Memos (a microphone)
   clock: ln('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2'),
+  // Small interface icons (arrows, buttons, menus): line icons in the text colour, used with ico() and, in the native apps, os.icon()
+  ui_back: ln('M19 12H5M11 6l-6 6 6 6'),
+  ui_fwd: ln('M5 12h14M13 6l6 6-6 6'),
+  ui_up: ln('M12 19V5M6 11l6-6 6 6'),
+  ui_chev_u: ln('M6 15l6-6 6 6'),
+  ui_chev_d: ln('M6 9l6 6 6-6'),
+  ui_chev_l: ln('M15 6l-6 6 6 6'),
+  ui_chev_r: ln('M9 6l6 6-6 6'),
+  ui_pane: ln('M3.5 5h17v14h-17zM14 5v14'),
+  ui_pane_on: ln('M3.5 5h17v14h-17zM14 5v14') + '<path d="M14.5 5.5h5.5v13h-5.5z" fill="currentColor" opacity=".4"/>',
+  ui_grid: ln('M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'),
+  ui_list: ln('M4 6h16M4 12h16M4 18h16'),
+  ui_full: ln('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'),
+  ui_newtab: ln('M7 17L17 7M9 7h8v8'),
+  ui_dl: ln('M12 4v11M7 11l5 5 5-5M5 20h14'),
+  ui_edit: ln('M4 20l1-4L16 5a2 2 0 0 1 3 3L8 19zM14 7l3 3'),
+  ui_check: ln('M5 12.5l4.5 4.5L19 7'),
+  ui_x: ln('M6 6l12 12M18 6L6 18'),
+  ui_plus: ln('M12 5v14M5 12h14'),
+  ui_minus: ln('M5 12h14'),
+  ui_bell: ln('M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21a2 2 0 0 0 4 0'),
+  ui_clip: ln('M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7L9.2 17.2a1.7 1.7 0 0 1-2.4-2.4L14 7.6'),
+  ui_hourglass: ln('M7 3h10M7 21h10M8 3v4l4 5 4-5V3M8 21v-4l4-5 4 5v4'),
+  ui_refresh: ln('M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5'),
+  ui_play: '<path d="M8 5v14l11-7z" fill="currentColor"/>',
+  ui_pause: '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/>',
+  ui_prev: ln('M6 5v14') + '<path d="M19 5L9 12l10 7z" fill="currentColor"/>',
+  ui_next: ln('M18 5v14') + '<path d="M5 5l10 7-10 7z" fill="currentColor"/>',
+  ui_note: ln('M9 18V5l11-2v13M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z'),
+  ui_backspace: ln('M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7zM12.5 9.5l5 5M17.5 9.5l-5 5'),
+  ui_more: '<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
+  ui_pin: ln('M9 3h6l-1 5 3 3v2H7v-2l3-3zM12 13v8'),
+  ui_mic: ln('M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6'),
+  ui_stop: '<rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/>',
+  ui_rec: '<circle cx="12" cy="12" r="6.5" fill="currentColor"/>',
+  ui_trash: ln('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6'),
+  ui_person: '<circle cx="12" cy="8.5" r="4" fill="currentColor"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z" fill="currentColor"/>',
   // Settings pages (line icons: they follow the text colour, so both themes and the accent colour work)
   st_home: ln('M3 11.5L12 4l9 7.5M5.5 10v10h4.5v-6h4v6h4.5V10'),
   st_user: ln('M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20.5c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5'),
@@ -594,6 +635,7 @@ const SVG = {
   st_system: ln('M3.5 5h17v11h-17zM9 20h6M12 16v4')
 };
 const svgI = (n, s) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}">${SVG[n] || ""}</svg>`;
+const ico = (n, s = 14, pos) => `<svg class="ico${pos === true || pos === "a" ? " a" : pos === "o" ? " o" : ""}" viewBox="0 0 24 24" width="${s}" height="${s}">${SVG[n] || ""}</svg>`; // a small icon in a button, a menu or a line of text (pos: nothing = it sits before the words, true = after the words, "o" = it is alone in a button). It never takes a click itself, so a click always lands on the button
 const glyph = (a, s = ICON_PX[getSettings().iconSize] || 42) => { const ci = (LS("settings", {}).appIcons || {})[key(a)]; if (ci) return `<div class="gl" style="width:${s}px;height:${s}px"><img src="${esc(ci)}" alt="" draggable="false" style="width:100%;height:100%;object-fit:contain"></div>`; /* a custom logo from Settings > Apps */ if (String(a.icon || "").startsWith("svg:")) return `<div class="gl" style="width:${s}px;height:${s}px">${svgI(a.icon.slice(4), s)}</div>`; const [bg, fg] = solid(a); return `<div class="gl" style="width:${s}px;height:${s}px;font-size:${Math.round(s * .42)}px;background:${bg};color:${fg}">${esc(a.icon || a.name.slice(0, 2).toUpperCase())}</div>`; };
 
 // ===================== CATALOG (apps + tools only) =====================
@@ -634,7 +676,7 @@ function renderIcons() {
 function ctx(e, items) {
   const m = $("#ctx");
   m.innerHTML = "";
-  items.forEach(([label, fn]) => { const d = document.createElement("div"); d.textContent = label; d.onclick = ev => { ev.stopPropagation(); m.style.display = "none"; fn(e); }; m.appendChild(d); });
+  items.forEach(([label, fn, icon]) => { const d = document.createElement("div"); d.textContent = label; if (icon) d.insertAdjacentHTML("afterbegin", ico(icon, 14)); d.onclick = ev => { ev.stopPropagation(); m.style.display = "none"; fn(e); }; m.appendChild(d); });
   m.style.display = "block"; // measure first so the menu always stays fully on screen
   m.style.left = Math.max(4, Math.min(e.clientX, innerWidth - m.offsetWidth - 4)) + "px";
   m.style.top = Math.max(4, Math.min(e.clientY, innerHeight - m.offsetHeight - 4)) + "px";
@@ -885,6 +927,7 @@ function makeOS(app, win) {
   return {
     storage: { get: (k, d) => LS("app_" + app.name + "_" + k, d), set: (k, v) => save("app_" + app.name + "_" + k, v) },
     setTitle: t => { win.querySelector(".wt").textContent = t; },
+    icon: (n, s, pos) => ico(n, s, pos), // small SVG icons (the ui_ ones in the SVG table) for the apps' own buttons: os.icon("ui_x", 12, "o")
     notify: (title, body) => notify(title, body),
     day: d => ({ holidays: holidayList(d).filter(x => x[0] !== "f").map(x => x[1]), birthday: birthdayIn(d) === 0 }),
     cal: { from: calFrom, parts: calParts, str: calStr, dn: calDn, min: calMin, hm: calHM, today: calToday, fmt: calFmt, date: calDate, norm: calEv, occurs: calOccurs, spread: calSpread, colors: CAL_COLORS, maxYear: CAL_MAXY, nthDay: calNthDay, zoneOk: calZoneOk, zms: calZoneMs, local: calLocal, localEnd: calLocalEnd, next: calNext, left: calLeft, title: calTitle, chime: calChime, sounds: CAL_SNDS, url: CAL_URL, hex: CAL_HEX }, // dates, repeats, time zones, countdowns, sounds and colours for the Calendar app
@@ -892,6 +935,7 @@ function makeOS(app, win) {
       files: () => fmeta().filter(f => !isVx(f.id)).map(f => ({ ...f })), folders: () => folders().filter(f => !isVx(f.id)).map(f => ({ ...f })), // a running .vexe's in-memory files are not real files, apps never see them
       read: async id => { const b = await dbGet(id, "files"); return b ? await b.text() : null; },
       write: (name, text, parent = null) => putFile(newId(), uniqueName(name, null, parent), new Blob([text]), parent, true),
+      writeBlob: async (name, blob, parent = null) => { const id = newId(); return (await putFile(id, uniqueName(name, null, parent), blob, parent, true)) ? id : null; }, // saves a file from raw bytes (a sound recording, say) and gives back its id, or null when the storage is full
       mkdir: (name, parent = null) => { save("folders", [...folders(), { id: newId(), name: uniqueName(name, null, parent, folders()), parent, saved: true }]); renderIcons(); },
       remove: (kind, id) => kind === "folder" ? deleteFolder(id) : deleteFile(id),
       edit: id => openApp(editApp(fmeta().find(f => f.id === id))),
@@ -1536,7 +1580,7 @@ function moveTo(kind, id, parent) {
 }
 function moveMenu(e, kind, id) {
   const ok = f => kind !== "folder" || (f.id !== id && !descendants(id).includes(f.id));
-  ctx(e, [["Desktop", () => moveTo(kind, id, null)], ...folders().filter(ok).map(f => [pathOf(f.id).replace("Desktop › ", "📁 "), () => moveTo(kind, id, f.id)])]);
+  ctx(e, [["Desktop", () => moveTo(kind, id, null), "desktop"], ...folders().filter(ok).map(f => [pathOf(f.id).replace("Desktop › ", ""), () => moveTo(kind, id, f.id), "ui_chev_r"])]);
 }
 async function clearCache(name) { await dbDel(name, "code"); const m = metaAll(); delete m[name]; save("meta", m); }
 function dlBlob(name, blob) {
@@ -1760,7 +1804,7 @@ function fillItems(box, fl, fi, openFolder, list) {
     const nm = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
     const by = { name: nm, mod: (a, b) => (a.mod || 0) - (b.mod || 0), type: (a, b) => kindOf(a.name).localeCompare(kindOf(b.name)) || extOf(a.name).localeCompare(extOf(b.name)), size: (a, b) => (a.size || 0) - (b.size || 0) }[fs.k] || nm;
     fl = [...fl].sort((a, b) => nm(a, b) * (fs.k === "name" ? fs.dir : 1)); fi = [...fi].sort((a, b) => (by(a, b) || nm(a, b)) * fs.dir);
-    box.insertAdjacentHTML("beforeend", `<div class="fxh"><span></span>${[["name", "Name"], ["mod", "Date modified"], ["type", "Type"], ["size", "Size"]].map(([k, l]) => `<span data-sort="${k}" style="cursor:pointer" title="Sort by ${l}">${l}${fs.k === k ? (fs.dir > 0 ? " ▲" : " ▼") : ""}</span>`).join("")}</div>`);
+    box.insertAdjacentHTML("beforeend", `<div class="fxh"><span></span>${[["name", "Name"], ["mod", "Date modified"], ["type", "Type"], ["size", "Size"]].map(([k, l]) => `<span data-sort="${k}" style="cursor:pointer" title="Sort by ${l}">${l}${fs.k === k ? ico(fs.dir > 0 ? "ui_chev_u" : "ui_chev_d", 10, true) : ""}</span>`).join("")}</div>`);
   }
   fl.forEach(f => {
     const n = fmeta().filter(x => x.parent === f.id).length + folders().filter(x => x.parent === f.id).length;
@@ -1826,7 +1870,7 @@ async function loadSys2() {
     try { const l = (await SYS_LISTS[h]()).filter(x => !x.path.split("/").some(s => s[0] === ".")); if (l.length) return sysTree = l; } catch { /* try the other list */ }
   }
   { // offline or rate-limited: show the files we know about
-    sysTree = ["index.html", "upd.txt", "apps/notes.js", "apps/gallery.js", "apps/calculator.js", "apps/clock.js", "apps/calendar.js", "apps/Terminal/terminal.js", "assets/sounds/mouseclick.wav", "assets/sounds/keyclick.wav", "languages/list.json", "languages/python.js", "languages/javascript.js", "languages/git.js"].map(p => ({ path: p, size: 0 }));
+    sysTree = ["index.html", "upd.txt", "apps/notes.js", "apps/gallery.js", "apps/calculator.js", "apps/clock.js", "apps/calendar.js", "apps/voicememos.js", "apps/Terminal/terminal.js", "assets/sounds/mouseclick.wav", "assets/sounds/keyclick.wav", "languages/list.json", "languages/python.js", "languages/javascript.js", "languages/git.js"].map(p => ({ path: p, size: 0 }));
   }
   return sysTree;
 }
@@ -1951,7 +1995,7 @@ function explorer(root, os, dir0) {
   // where this window is: loc = dir (a real folder, null = Desktop) | temp | saved | bin | recent | fav | pc | c | users | home | sys (sp = path inside C:\System)
   let cur = { loc: "dir", dir: dir0 || null, sp: "" };
   const hist = [], fwd = []; // Back and Forward
-  root.innerHTML = `<div class="fxw"><div class="fxn"><button class="nb" data-n="back" title="Back">←</button><button class="nb" data-n="fwd" title="Forward">→</button><button class="nb" data-n="up" title="Up">↑</button><div class="fxad"></div><input class="fxq" placeholder="Search this folder" autocomplete="off"></div><div class="tabs fxt"><button data-a="file" title="New, Upload and Export">File ▾</button><span class="fxa"></span><button data-a="prev" title="Show or hide the preview pane"></button><button data-a="view" title="Change view"></button></div><div class="fxb"><div class="fxs"></div><div class="fx"></div><div class="fxbin" style="flex:1;min-width:0;display:none"></div><div class="fxv"></div></div></div>`;
+  root.innerHTML = `<div class="fxw"><div class="fxn"><button class="nb" data-n="back" title="Back">${ico("ui_back", 16, "o")}</button><button class="nb" data-n="fwd" title="Forward">${ico("ui_fwd", 16, "o")}</button><button class="nb" data-n="up" title="Up">${ico("ui_up", 16, "o")}</button><div class="fxad"></div><input class="fxq" placeholder="Search this folder" autocomplete="off"></div><div class="tabs fxt"><button data-a="file" title="New, Upload and Export">File${ico("ui_chev_d", 10, true)}</button><span class="fxa"></span><button data-a="prev" title="Show or hide the preview pane"></button><button data-a="view" title="Change view"></button></div><div class="fxb"><div class="fxs"></div><div class="fx"></div><div class="fxbin" style="flex:1;min-width:0;display:none"></div><div class="fxv"></div></div></div>`;
   const grid = root.querySelector(".fx"), side = root.querySelector(".fxs"), act = root.querySelector(".fxa"), pv = root.querySelector(".fxv"), qEl = root.querySelector(".fxq"), adEl = root.querySelector(".fxad"), tools = root.querySelector(".fxt");
   const backB = root.querySelector("[data-n=back]"), fwdB = root.querySelector("[data-n=fwd]"), upB = root.querySelector("[data-n=up]");
   let q = ""; const exp = new Set(); // q = search text, exp = expanded folders in the sidebar
@@ -1982,7 +2026,7 @@ function explorer(root, os, dir0) {
   };
   // preview pane: shows the selected file (picture, text, audio or video) without opening it
   let pvUrl = null, pvTok = 0, pvT = 0;
-  const pvShow = () => { pv.style.display = LS("fxpreview", false) && cur.loc !== "bin" && !isVirt() ? "block" : "none"; root.querySelector("[data-a=prev]").textContent = LS("fxpreview", false) ? "▣ Hide preview" : "▢ Preview"; };
+  const pvShow = () => { pv.style.display = LS("fxpreview", false) && cur.loc !== "bin" && !isVirt() ? "block" : "none"; root.querySelector("[data-a=prev]").innerHTML = LS("fxpreview", false) ? ico("ui_pane_on", 14) + "Hide preview" : ico("ui_pane", 14) + "Preview"; };
   const pvUpdate = async () => {
     if (pv.style.display === "none") return;
     const tok = ++pvTok, sel = selIcons().filter(i => grid.contains(i));
@@ -2012,8 +2056,8 @@ function explorer(root, os, dir0) {
   const unsaved = x => x.saved === false;
   const tree = () => {
     for (let d = cur.loc === "dir" ? cur.dir : null; d;) { const f = folders().find(x => x.id === d); if (!f) break; if (f.parent) exp.add(f.parent); d = f.parent; } // keep the path to the open folder visible
-    const node = (f, depth) => { const kids = folders().filter(x => sameDir(x, f.id)); return `<div class="tn ${cur.loc === "dir" && cur.dir === f.id ? "on" : ""}" data-nav="${f.id}" data-drop="${f.id}" style="padding-left:${10 + depth * 14}px"><span class="tg" ${kids.length ? `data-tg="${f.id}"` : ""}>${kids.length ? (exp.has(f.id) ? "▾" : "▸") : ""}</span>${svgI("folder", 16)}<span class="tl">${esc(f.name)}</span></div>${exp.has(f.id) ? kids.map(k => node(k, depth + 1)).join("") : ""}`; };
-    const vnode = (key, label, icon, depth, nav, on, kids) => `<div class="tn ${on ? "on" : ""}" ${nav} style="padding-left:${10 + depth * 14}px"><span class="tg" ${kids ? `data-tg="${key}"` : ""}>${kids ? (exp.has(key) ? "▾" : "▸") : ""}</span>${svgI(icon, 16)}<span class="tl">${esc(label)}</span></div>${kids && exp.has(key) ? kids() : ""}`; // one row of the This PC branch; kids() builds the rows under it
+    const node = (f, depth) => { const kids = folders().filter(x => sameDir(x, f.id)); return `<div class="tn ${cur.loc === "dir" && cur.dir === f.id ? "on" : ""}" data-nav="${f.id}" data-drop="${f.id}" style="padding-left:${10 + depth * 14}px"><span class="tg" ${kids.length ? `data-tg="${f.id}"` : ""}>${kids.length ? ico(exp.has(f.id) ? "ui_chev_d" : "ui_chev_r", 10) : ""}</span>${svgI("folder", 16)}<span class="tl">${esc(f.name)}</span></div>${exp.has(f.id) ? kids.map(k => node(k, depth + 1)).join("") : ""}`; };
+    const vnode = (key, label, icon, depth, nav, on, kids) => `<div class="tn ${on ? "on" : ""}" ${nav} style="padding-left:${10 + depth * 14}px"><span class="tg" ${kids ? `data-tg="${key}"` : ""}>${kids ? ico(exp.has(key) ? "ui_chev_d" : "ui_chev_r", 10) : ""}</span>${svgI(icon, 16)}<span class="tl">${esc(label)}</span></div>${kids && exp.has(key) ? kids() : ""}`; // one row of the This PC branch; kids() builds the rows under it
     const sysKids = (pre, depth) => { // the folders inside C:\System
       const list = inVM() ? vmList() : sysTree, dirs = new Set();
       list.forEach(x => { if (!x.path.startsWith(pre)) return; const rest = x.path.slice(pre.length), i = rest.indexOf("/"); if (i >= 0) dirs.add(rest.slice(0, i)); });
@@ -2155,7 +2199,7 @@ function explorer(root, os, dir0) {
     act.innerHTML = virt || ["dir", "bin", "recent", "fav"].includes(cur.loc) ? "" : `<button data-a="all">Select all</button>${cur.loc === "temp" ? '<button data-a="save">Save selected</button>' : ""}<button data-a="del">Delete selected</button>`;
     os.setTitle({ recent: "Recent", fav: "Favorites", temp: "Temporary", saved: "Saved", bin: "Recycle Bin", pc: "This PC", c: "Local Disk (C:)", apps: "Apps", users: "Users", home: userName(), sys: cur.sp ? cur.sp.split("/").pop() : "System" }[cur.loc] || (d ? d.name : "File Explorer"));
     const pref = LS("fxview", "icons") === "list", list = pref && !virt; grid.classList.toggle("list", list);
-    root.querySelector("[data-a=view]").textContent = pref ? "▦ Icons" : "☰ Details";
+    root.querySelector("[data-a=view]").innerHTML = pref ? ico("ui_grid", 14) + "Icons" : ico("ui_list", 14) + "Details";
     grid.innerHTML = ""; io.disconnect(); grid._dir = cur.loc === "dir" ? cur.dir : undefined; // where a drop here goes (null = Desktop)
     if (virt) {
       if (cur.loc === "sys" && !sysTree) { grid.innerHTML = '<p class="fxe">Loading system files...</p>'; loadSys().then(() => { if (cur.loc === "sys") draw(); }); return; }
@@ -2749,7 +2793,7 @@ function mdApp(f) {
 // Floating player for html / images / audio / video / pdf
 async function viewer(root, os, f) {
   if (kindOf(f.name) === "binary") {
-    root.innerHTML = `<div class="vw"><div class="vb"><div class="vc"><div style="font-size:64px">⚙️</div><div>${esc(f.name)}</div><div style="color:var(--mute);font-size:13px;max-width:320px">This is a Windows program. VUS-OS can't run .exe files, so it was not opened.</div><div class="tabs"><button data-a="dl">⬇ Download</button></div></div></div></div>`;
+    root.innerHTML = `<div class="vw"><div class="vb"><div class="vc">${svgI("binary", 64)}<div>${esc(f.name)}</div><div style="color:var(--mute);font-size:13px;max-width:320px">This is a Windows program. VUS-OS can't run .exe files, so it was not opened.</div><div class="tabs"><button data-a="dl">${ico("ui_dl", 14)}Download</button></div></div></div></div>`;
     root.querySelector("[data-a=dl]").onclick = async () => { const b = await dbGet(f.id, "files"); if (b) dlBlob(f.name, b); };
     os.setTitle(f.name); return;
   }
@@ -2760,10 +2804,10 @@ async function viewer(root, os, f) {
   let shown = site ? site.url : url, curF = f; // an html page gets the files next to it (and its folder's other pages are reachable through links)
   const sites = site ? [site] : [];
   const media = k === "image" ? `<img src="${url}" style="max-width:100%;max-height:100%;object-fit:contain">`
-    : k === "audio" ? `<div class="vc"><div style="font-size:64px">🎵</div><div>${esc(f.name)}</div><audio controls autoplay src="${url}"></audio></div>`
+    : k === "audio" ? `<div class="vc">${svgI("audio", 64)}<div>${esc(f.name)}</div><audio controls autoplay src="${url}"></audio></div>`
     : k === "video" ? `<video controls autoplay src="${url}" style="width:100%;height:100%"></video>`
     : `<iframe src="${shown}" allow="autoplay; camera; microphone; fullscreen; clipboard-read; clipboard-write; geolocation; gamepad; midi; encrypted-media; picture-in-picture; display-capture; web-share" allowfullscreen style="width:100%;height:100%;border:0;background:#fff"></iframe>`;
-  root.innerHTML = `<div class="vw"><div class="tabs vt"><button data-a="fs">⛶ Fullscreen</button><button data-a="tab">↗ Open in new tab</button><button data-a="dl">⬇ Download</button>${(k === "html" || extOf(f.name) === "svg") && !isVx(f.id) ? '<button data-a="edit">✎ Edit</button>' : ""}</div><div class="vb">${media}</div></div>`;
+  root.innerHTML = `<div class="vw"><div class="tabs vt"><button data-a="fs">${ico("ui_full", 14)}Fullscreen</button><button data-a="tab">${ico("ui_newtab", 14)}Open in new tab</button><button data-a="dl">${ico("ui_dl", 14)}Download</button>${(k === "html" || extOf(f.name) === "svg") && !isVx(f.id) ? `<button data-a="edit">${ico("ui_edit", 14)}Edit</button>` : ""}</div><div class="vb">${media}</div></div>`;
   root.querySelector(".vt").onclick = e => {
     const a = e.target.dataset.a;
     if (a === "fs") root.querySelector(".vb").requestFullscreen?.();
@@ -2860,7 +2904,7 @@ async function notepad(root, os, id) {
   q(".npm").onclick = e => {
     const m = e.target.dataset.m; if (!m) return;
     e.stopPropagation(); dd.innerHTML = "";
-    menus[m].forEach(([l, fn]) => { const d = document.createElement("div"); d.className = "npi"; d.textContent = typeof l === "function" ? l() : l; d.onclick = () => { dd.style.display = "none"; fn(); }; dd.appendChild(d); });
+    menus[m].forEach(([l, fn]) => { const d = document.createElement("div"); d.className = "npi"; const t = typeof l === "function" ? l() : l; if (t.startsWith("✓ ")) d.innerHTML = ico("ui_check", 13) + esc(t.slice(2)); else d.textContent = t; d.onclick = () => { dd.style.display = "none"; fn(); }; dd.appendChild(d); });
     dd.style.left = e.target.offsetLeft + "px"; dd.style.top = e.target.offsetHeight + "px"; dd.style.display = "block";
   };
   root.onclick = () => { dd.style.display = "none"; };
@@ -3311,7 +3355,7 @@ const STORE = { builtin: 1, single: 1, name: "App Store", icon: "svg:store", col
     list.forEach(a => {
       const c = document.createElement("div");
       c.className = "card";
-      c.innerHTML = `<div>${glyph(a, 34)}${esc(a.name)}</div><p>${esc(a.desc || "")}</p><button class="${isInstalled(a) ? "on" : ""}">${isInstalled(a) ? "Installed ✓" : "Install"}</button>`;
+      c.innerHTML = `<div>${glyph(a, 34)}${esc(a.name)}</div><p>${esc(a.desc || "")}</p><button class="${isInstalled(a) ? "on" : ""}">${isInstalled(a) ? "Installed" + ico("ui_check", 13, true) : "Install"}</button>`;
       c.querySelector("button").onclick = () => { toggleInstall(a); draw(); };
       grid.appendChild(c);
     });
@@ -3358,7 +3402,7 @@ const gitTokBox = () => { // the "GitHub token" part of Settings > System
         <p class="tokst">${t ? "A token is saved (ends in " + esc(t.slice(-4)) + ")." : "No token is saved."}${GUEST ? " Guest mode: it is kept with the Guest data until you delete that." : ""}</p>
         <label>${t ? "Replace token" : "Token"}<input type="password" data-tok="in" autocomplete="new-password" spellcheck="false" placeholder="Paste it here"></label>
         <button data-act="toksave">Save</button> <button data-act="tokshow">Show / hide</button> <button data-act="toktest">Test</button>${t ? ' <button data-act="tokclear">Remove</button>' : ""}<p class="tokmsg"></p>
-        <p>Backups: the token goes into an export only when you turn on Passwords and logins there, and it is encrypted with your passphrase. The Languages and Git settings switch saves your Git name and email, never the token.</p>`;
+        <p>Backups: the token goes into an export only when you turn on Passwords and logins there, and it is encrypted with your passphrase. The Languages and Git settings switch saves your Git name and email (and the languages you installed), never the token.</p>`;
 };
 const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings", color: "cyan", open(root) {
   const NAV = [["home", "st_home", "Home"], ["user", "st_user", "User"], ["lock", "st_lock", "Lock screen"], ["person", "st_person", "Personalization"], ["widgets", "st_widgets", "Widgets"], ["cursor", "st_cursor", "Cursor"], ["taskbar", "st_taskbar", "Taskbar"], ["apps", "st_apps", "Apps"], ["time", "st_time", "Time & language"], ["access", "st_access", "Accessibility"], ["storage", "st_storage", "Storage & backup"], ["system", "st_system", "System"]]; // [page, icon name in the SVG table, label]
@@ -3371,7 +3415,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     home: () => `<h2>Settings</h2><div class="sth">${NAV.slice(1).map(([k, i, l]) => `<div class="stt" data-go="${k}"><span>${svgI(i, 28)}</span>${l}</div>`).join("")}</div>`,
     user: () => { const s = getSettings();
       if (GUEST) return `<h2>User</h2><p>You are in Guest mode. Your name, picture and birthday are separate from the main user's, and nothing here is kept.</p>${lockSection()}`;
-      return `<h2>User</h2><h3>Profile</h3><div class="item row"><div style="width:64px;height:64px;border-radius:50%;overflow:hidden;background:rgba(128,128,128,.25);display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0">${s.userPic ? `<img src="${esc(s.userPic)}" alt="" style="width:100%;height:100%;object-fit:cover">` : "\ud83d\udc64"}</div><div style="flex:1"><b>Profile picture</b><small>Shown on the lock screen and at the top of the Start menu.</small></div><button data-act="avup">${s.userPic ? "Change..." : "Choose..."}</button>${s.userPic ? ` <button data-act="avrm">Remove</button>` : ""}</div>
+      return `<h2>User</h2><h3>Profile</h3><div class="item row"><div style="width:64px;height:64px;border-radius:50%;overflow:hidden;background:rgba(128,128,128,.25);display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0">${s.userPic ? `<img src="${esc(s.userPic)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ico("ui_person", 36, "o")}</div><div style="flex:1"><b>Profile picture</b><small>Shown on the lock screen and at the top of the Start menu.</small></div><button data-act="avup">${s.userPic ? "Change..." : "Choose..."}</button>${s.userPic ? ` <button data-act="avrm">Remove</button>` : ""}</div>
         <label>Display name<input type="text" data-k="userName" value="${esc(s.userName || "")}" maxlength="24" placeholder="Owner"></label><p>Shown in the lock screen greeting, in File Explorer (C:\\Users\\name) and in the Terminal. Leave it empty to be called Owner (the greeting then shows no name). Characters that can't be in a folder name, like \\ / : * ? " &lt; &gt; |, are removed.</p>
         <label>Birthday<input type="date" data-k="userBirthday" value="${esc(s.userBirthday || "")}"></label><p>The lock screen Greeting says Happy birthday on the day, and the Birthday widget counts down to it.</p>
         `; },
@@ -3402,7 +3446,8 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     person: () => {
       const s = getSettings(), imgs = fmeta().filter(f => kindOf(f.name) === "image");
       return `<h2>Personalization</h2><h3>Background</h3>
-        <label>Background<select data-k="bgMode" data-r="1">${opts([["default", "Default"], ["color", "Solid color"], ["link", "Image link"], ["file", "Picture from Files"]], s.bgMode)}</select></label>
+        <label>Background<select data-k="bgMode" data-r="1">${opts([["default", "Default"], ["art", "Built-in wallpaper"], ["color", "Solid color"], ["link", "Image link"], ["file", "Picture from Files"]], s.bgMode)}</select></label>
+        ${s.bgMode === "art" ? `<div class="wlps">${Object.keys(WALL).map(k => `<button class="wlp${s.bgArt === k ? " on" : ""}" data-act="bgart" data-i="${k}" title="${WALL[k][0]}" style="background:${wallCss(k, s).replace(/"/g, "&quot;")}"><span>${WALL[k][0]}</span></button>`).join("")}</div><p>These are drawn as SVG pictures, so they stay sharp on any screen. They follow Dark or Light mode and use your accent color.</p>` : ""}
         ${s.bgMode === "color" ? `<label>Color<input type="color" data-k="bgColor" value="${s.bgColor}"></label>` : ""}
         ${s.bgMode === "link" ? `<label>Image link<input type="text" data-k="bgLink" value="${esc(s.bgLink)}" placeholder="https://..."></label>` : ""}
         ${s.bgMode === "file" ? `<label>Picture<select data-k="bgFile">${opts([["", "Choose..."], ...imgs.map(f => [f.id, f.name])], s.bgFile)}</select></label>` : ""}
@@ -3510,6 +3555,7 @@ const SETTINGS = { builtin: 1, single: 1, name: "Settings", icon: "svg:settings"
     else if (d.act === "rstset") winConfirm("Reset all settings to their defaults? Your files and apps are not touched.", "Reset").then(ok => { if (ok) { save("settings", {}); applyTheme(); dwRender(); tick(); drawAvatar(); draw(); } });
     else if (d.act === "bkimp") pickBackup();
     else if (d.act === "rm") { toggleInstall(catalog.find(a => key(a) === d.i)); draw(); }
+    else if (d.act === "bgart") { set({ bgArt: d.i }); draw(); }
   };
   root.oninput = e => { const t = e.target, k = t.dataset.k; if (t.dataset.w) { const st = t.closest("[data-store]"); lockWidgetSet(t.dataset.w, t.dataset.o, t.type === "checkbox" ? t.checked : t.value, st ? st.dataset.store : ""); return; } if (k) set({ [k]: t.type === "checkbox" ? t.checked : t.dataset.n ? +t.value : t.value }); if (t.type === "range" && t.nextElementSibling && t.nextElementSibling.tagName === "OUTPUT") t.nextElementSibling.textContent = t.value; };
   root.onchange = e => { if (e.target.dataset.r) draw(); };
@@ -3558,7 +3604,7 @@ const TASKMGR = { builtin: 1, single: 1, name: "Task Manager", icon: "svg:taskmg
     foot.style.display = tab === "proc" ? "" : "none";
     if (tab === "proc") {
       const rows = sorted([...wins.values()].map(info));
-      body.innerHTML = `<table class="tmtable"><tr>${COLS.map(([k, l]) => `<th data-s="${k}" style="cursor:pointer" title="Sort by ${l}">${l}${sort.k === k ? (sort.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr>${rows.map(r => `<tr data-id="${r.id}" class="${r.id === sel ? "on" : ""}"><td>${esc(r.name)}</td><td>${r.status}</td><td>${r.type}</td><td>${r.storage ? fmt(r.storage) : "—"}</td><td>${fmt(r.mem)}</td></tr>`).join("") || '<tr><td colspan="5">No open windows</td></tr>'}</table><p>Click a heading to sort. Click it again to flip the order. Memory is an estimate, because browsers don't report it for each window.</p>`;
+      body.innerHTML = `<table class="tmtable"><tr>${COLS.map(([k, l]) => `<th data-s="${k}" style="cursor:pointer" title="Sort by ${l}">${l}${sort.k === k ? ico(sort.dir > 0 ? "ui_chev_u" : "ui_chev_d", 10, true) : ""}</th>`).join("")}</tr>${rows.map(r => `<tr data-id="${r.id}" class="${r.id === sel ? "on" : ""}"><td>${esc(r.name)}</td><td>${r.status}</td><td>${r.type}</td><td>${r.storage ? fmt(r.storage) : "—"}</td><td>${fmt(r.mem)}</td></tr>`).join("") || '<tr><td colspan="5">No open windows</td></tr>'}</table><p>Click a heading to sort. Click it again to flip the order. Memory is an estimate, because browsers don't report it for each window.</p>`;
     } else {
       const u = usage(), lim = limitBytes(), est = await navigator.storage?.estimate?.().catch(() => null), mem = performance.memory;
       const sum = a => a.reduce((n, f) => n + (f.size || 0), 0), code = sum(Object.values(metaAll())), bin = getBin();
@@ -3651,7 +3697,7 @@ const WHATSNEW = { builtin: 1, single: 1, name: "What's new", icon: "svg:info", 
   root.innerHTML = `<div class="pad"><h2>What's new</h2><p style="font-size:12px;color:var(--mute)">You have Version-${esc(OS_VERSION)}</p>` + (list.length ? list.map(e => { const t = verTime(e.v), tag = t === me ? "Installed" : t > me ? "Newer than yours" : ""; return `<div style="border-top:1px solid var(--bd);padding-top:10px"><b>Version-${esc(e.v)}</b>${tag ? ` <span style="font-size:11px;color:var(--ac2)">${tag}</span>` : ""}${e.notes.map(n => `<p style="font-size:13px;margin-top:4px">• ${esc(n)}</p>`).join("")}</div>`; }).join("") : '<p style="font-size:13px">The update log could not be loaded. Connect to the internet once and it will be saved for offline use.</p>') + "</div>";
 }};
 const CURSOR_DEFAULTS = { cursorMode: "default", cursorColor: "#ffffff", cursorSize: 24, cursorImg: "", cursorHot: "tl", cirR: 12, cirFill: "#ffffff", cirNoFill: false, cirAlpha: 100, cirW: 2, cirStroke: "#000000", cirNoStroke: false, chUp: true, chDown: true, chLeft: true, chRight: true, chW: 2, chLen: 14, chGap: 0, chColor: "#ffffff", chOutline: true }; // Settings > Cursor. "default" = the normal cursor, so new users see no change
-const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, reopenWins: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, histKeep: 10, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, textScale: 100, motion: "auto", contrast: false, focusRing: true, dnd: false, showIcons: true, askMulti: true, sndMouse: false, sndKey: false, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", dlSource: "auto", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
+const getSettings = () => Object.assign({ site: "VUS-OS", bgMode: "default", bgArt: "mountains", bgColor: "#0a0e1a", bgLink: "", bgFile: "", autoUpdate: true, vexeSpeed: "auto", bkRemind: 30, accent: "#0078d7", iconSize: "medium", hour24: false, limitMB: 512, snap: true, reopenWins: true, taskSearch: true, taskLabels: "partial", taskPos: "bottom", clockSeconds: false, clockWeekday: false, theme: "dark", limiter: "low", binDays: 7, histKeep: 10, lockBind: false, idleLock: 0, lockKey: "l", lockClicks: 3, lockLayout: "pw", lockDigital: true, lockDate: true, lockAnalog: false, lockSeconds: false, lockBattery: false, favMode: "default", favLink: "", favData: "", keys: true, keysFile: true, keysEdit: true, rememberWin: true, textScale: 100, motion: "auto", contrast: false, focusRing: true, dnd: false, showIcons: true, askMulti: true, sndMouse: false, sndKey: false, sndMouseVol: 60, sndKeyVol: 60, sndMouseCus: "", sndKeyCus: "", dlSource: "auto", ...CURSOR_DEFAULTS, appIcons: {} }, LS("settings", {}));
 // ----- Click and key sounds: one mouse click sound and one key sound. The two files (assets/sounds/mouseclick.wav and assets/sounds/keyclick.wav in the repo, listed in C:\System; to change a sound, replace the file under the same name and change OS_VERSION, because the OS only downloads them again after an update) are fetched once and kept in the OS, so they work offline; until then a built-in beep plays. The pitch changes a little on every play so it doesn't sound repetitive. Settings > Cursor: on / off, volume and your own sound for each -----
 const SND_FILES = { mouse: "assets/sounds/mouseclick.wav", key: "assets/sounds/keyclick.wav" }, SND_MAXSEC = 3, SND_MAXBYTES = 1.5e6;
 const sndK = k => k === "mouse" ? { on: "sndMouse", vol: "sndMouseVol", cus: "sndMouseCus" } : { on: "sndKey", vol: "sndKeyVol", cus: "sndKeyCus" };
@@ -3724,6 +3770,16 @@ function applyAccess(s) {
     fsObs.observe($("#desktop"), { childList: true, subtree: true });
   } else if (fsK === 1 && fsObs) { fsObs.disconnect(); fsObs = null; }
 }
+// ----- Built-in wallpapers (Settings > Personalization > Background > Built-in wallpaper). Each one is drawn as an SVG, so it stays sharp at any screen size. It follows the Dark / Light mode and uses the accent colour for its highlights. -----
+const WALL = {
+  mountains: ["Mountains", (L, a) => `<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${L ? "#8ec5ff" : "#0a1030"}"/><stop offset="1" stop-color="${L ? "#ffe6cc" : "#3d4380"}"/></linearGradient></defs><rect width="1600" height="900" fill="url(#s)"/><circle cx="1180" cy="300" r="92" fill="${L ? "#fff7d9" : "#eef0ff"}" opacity=".92"/><circle cx="1180" cy="300" r="150" fill="${a}" opacity=".12"/><path d="M0 610L170 470 320 570 520 400 700 548 890 430 1070 565 1260 455 1430 565 1600 490V900H0Z" fill="${L ? "#9db7de" : "#2a3170"}" opacity=".8"/><path d="M0 700L140 590 300 680 470 540 650 670 820 580 1010 700 1190 600 1380 710 1600 620V900H0Z" fill="${L ? "#6f93c4" : "#1c2250"}"/><path d="M0 790L200 700 380 780 560 690 760 790 960 705 1160 795 1360 710 1600 790V900H0Z" fill="${L ? "#456fa6" : "#10153a"}"/>`],
+  waves: ["Waves", (L, a) => `<defs><linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${L ? "#c9e8ff" : "#06142e"}"/><stop offset="1" stop-color="${L ? "#7fb8ee" : "#0d3a78"}"/></linearGradient></defs><rect width="1600" height="900" fill="url(#s)"/><path d="M0 520C200 460 400 580 640 520S1040 450 1260 520 1500 560 1600 520V900H0Z" fill="${a}" opacity=".22"/><path d="M0 600C220 540 420 660 680 600S1080 540 1300 610 1520 640 1600 610V900H0Z" fill="${a}" opacity=".34"/><path d="M0 690C240 630 460 740 720 690S1120 640 1340 700 1540 730 1600 700V900H0Z" fill="${L ? "#2f6fb5" : "#082a5c"}" opacity=".85"/><path d="M0 780C260 730 480 820 760 780S1160 740 1380 790 1560 815 1600 795V900H0Z" fill="${L ? "#1f5a9f" : "#04183a"}"/>`],
+  dots: ["Dots", (L, a) => `<defs><linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${L ? "#dfe9ff" : "#0b0f24"}"/><stop offset="1" stop-color="${L ? "#b7c8f5" : "#1c2550"}"/></linearGradient><pattern id="p" width="44" height="44" patternUnits="userSpaceOnUse"><circle cx="22" cy="22" r="2.6" fill="${L ? "#fff" : a}"/></pattern><radialGradient id="g" cx=".5" cy=".5" r=".65"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><mask id="m"><rect width="1600" height="900" fill="url(#g)"/></mask></defs><rect width="1600" height="900" fill="url(#s)"/><rect width="1600" height="900" fill="url(#p)" mask="url(#m)" opacity=".85"/><circle cx="1240" cy="220" r="170" fill="${a}" opacity=".10"/><circle cx="300" cy="700" r="230" fill="${a}" opacity=".08"/>`],
+  shapes: ["Shapes", (L, a) => `<defs><linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${L ? "#f3ecff" : "#120a2a"}"/><stop offset="1" stop-color="${L ? "#c9d9ff" : "#2a1b5c"}"/></linearGradient></defs><rect width="1600" height="900" fill="url(#s)"/><path d="M0 0H620L0 520Z" fill="${a}" opacity=".18"/><path d="M1600 0V420L1100 0Z" fill="${a}" opacity=".14"/><path d="M300 900L760 340 1120 900Z" fill="${L ? "#fff" : "#fff"}" opacity="${L ? ".45" : ".07"}"/><path d="M900 900L1340 460 1600 700V900Z" fill="${a}" opacity=".22"/><path d="M0 900V690L420 900Z" fill="${L ? "#7a8fe0" : "#4b3aa6"}" opacity=".5"/><circle cx="1300" cy="230" r="64" fill="${L ? "#fff" : "#fff"}" opacity="${L ? ".6" : ".12"}"/>`],
+  dunes: ["Dunes", (L, a) => `<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${L ? "#ffd7a8" : "#2a1038"}"/><stop offset=".6" stop-color="${L ? "#ffb98a" : "#7a2f58"}"/><stop offset="1" stop-color="${L ? "#ffe9c9" : "#e0804f"}"/></linearGradient></defs><rect width="1600" height="900" fill="url(#s)"/><circle cx="480" cy="470" r="120" fill="${L ? "#fff3cf" : "#ffd9a0"}" opacity=".9"/><path d="M0 620C260 540 520 640 800 600S1260 540 1600 620V900H0Z" fill="${L ? "#e69a62" : "#7a2f4c"}"/><path d="M0 720C300 640 600 760 900 700S1320 650 1600 730V900H0Z" fill="${L ? "#d27d4b" : "#4a1c3e"}"/><path d="M0 810C320 750 640 850 960 800S1360 770 1600 820V900H0Z" fill="${L ? "#b9603b" : "#2a1032"}"/>`],
+};
+const wallSvg = (id, s) => { const w = WALL[id]; return w ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">${w[1](s.theme === "light", /^#[0-9a-f]{6}$/i.test(s.accent) ? s.accent : "#0078d7")}</svg>` : ""; };
+const wallCss = (id, s) => { const v = wallSvg(id, s); return v ? `url("data:image/svg+xml,${encodeURIComponent(v)}") center/cover no-repeat, #000` : ""; };
 async function applyTheme() {
   const s = getSettings(), r = document.documentElement.style; applyCursor();
   updateTitle(); applyFavicon(); applyTaskbar(); const bt = $("#bootTitle"); if (bt) bt.textContent = s.site; // boot screen is removed after startup
@@ -3733,6 +3789,7 @@ async function applyTheme() {
   let bg = s.theme === "light" ? "radial-gradient(ellipse at 70% 40%,rgba(255,255,255,.6),transparent 55%),linear-gradient(135deg,#8cc4f4,#3a90dc 55%,#a8d8ff)" : "radial-gradient(ellipse at 70% 40%,rgba(80,190,255,.55),transparent 55%),linear-gradient(135deg,#031a3a,#0a4a96 55%,#1688d9)";
   if (bgUrl) { URL.revokeObjectURL(bgUrl); bgUrl = null; }
   if (s.bgMode === "color") bg = s.bgColor;
+  else if (s.bgMode === "art") bg = wallCss(s.bgArt, s) || bg;
   else if (s.bgMode === "link" && s.bgLink) bg = `url("${dlLink(s.bgLink)}") center/cover no-repeat, #000`;
   else if (s.bgMode === "file" && s.bgFile) { const b = await dbGet(s.bgFile, "files"); if (b) { bgUrl = URL.createObjectURL(b); bg = `url("${bgUrl}") center/cover no-repeat, #000`; } }
   $("#desktop").style.background = s.contrast ? (s.theme === "light" ? "#fff" : "#000") : bg; $("#icons").style.visibility = s.showIcons === false ? "hidden" : ""; // not display:none, which would make the grid measure 0 and reset icon positions
@@ -3761,7 +3818,7 @@ function drawAvatar() { // the round picture at the top of the Start rail (Setti
   const rail = $(".st-rail"); if (!rail) return; let a = rail.querySelector(".st-av");
   if (!a) { a = document.createElement("div"); a.className = "st-av"; a.onclick = e => { e.stopPropagation(); toggleStart(false); openSettings("user"); }; rail.prepend(a); }
   const pic = getSettings().userPic; a.title = userName();
-  const h = pic ? `<img src="${esc(pic)}" alt="">` : "\ud83d\udc64"; if (a.dataset.h !== h) { a.dataset.h = h; a.innerHTML = h; }
+  const h = pic ? `<img src="${esc(pic)}" alt="">` : `<span class="avd">${ico("ui_person", 20)}</span>`; if (a.dataset.h !== h) { a.dataset.h = h; a.innerHTML = h; }
 }
 drawAvatar();
 function drawStart() {
@@ -4247,7 +4304,7 @@ const lockSection = () => {
 };
 
 // ===================== BACKUP: EXPORT / IMPORT =====================
-const SETTING_GROUPS = { appearance: ["appIcons", "site", "theme", "accent", "bgMode", "bgColor", "bgLink", "bgFile", "iconSize", "taskSearch", "taskLabels", "taskPos", "lockLayout", "lockDigital", "lockDate", "lockAnalog", "lockSeconds", "lockBattery", "lockW", "deskW", "deskWBg", "textScale", "motion", "contrast", "focusRing"], clock: ["hour24", "clockSeconds", "clockWeekday"], cursor: Object.keys(CURSOR_DEFAULTS), windows: ["snap", "reopenWins", "rememberWin", "keys", "keysFile", "keysEdit"], system: ["autoUpdate", "dlSource", "limiter", "limitMB", "binDays", "histKeep", "userName", "userPic", "userBirthday"] };
+const SETTING_GROUPS = { appearance: ["appIcons", "site", "theme", "accent", "bgMode", "bgArt", "bgColor", "bgLink", "bgFile", "iconSize", "taskSearch", "taskLabels", "taskPos", "lockLayout", "lockDigital", "lockDate", "lockAnalog", "lockSeconds", "lockBattery", "lockW", "deskW", "deskWBg", "textScale", "motion", "contrast", "focusRing"], clock: ["hour24", "clockSeconds", "clockWeekday"], cursor: Object.keys(CURSOR_DEFAULTS), windows: ["snap", "reopenWins", "rememberWin", "keys", "keysFile", "keysEdit"], system: ["autoUpdate", "dlSource", "limiter", "limitMB", "binDays", "histKeep", "userName", "userPic", "userBirthday"] };
 // ----- save data from other pages (games etc.) and encrypted passwords -----
 const bytesToB64 = u8 => { let t = ""; for (let i = 0; i < u8.length; i += 0x8000) t += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(t); };
 const b64ToBytes = t => { if (typeof Uint8Array.fromBase64 === "function") { try { return Uint8Array.fromBase64(t); } catch { /* use the slower way below */ } } const s = atob(t), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }; // (the old Uint8Array.from(atob(t), fn) built a huge list first and could run a tab out of memory on a big saved file)
@@ -4454,30 +4511,84 @@ async function decryptSecure(meta, bytes, pass) { // throws when the passphrase 
   const key = await secKey(pass, b64ToBytes(meta.salt), Math.min(Math.max(+meta.iter || SEC_ITER, 100000), 2000000));
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64ToBytes(meta.iv) }, key, bytes));
 }
-// ----- Languages and git settings in a backup. It carries only WHICH languages are installed (their names, never their code) and the saved git name and email. Import downloads those languages again from the VUS-OS repo's own list and does not run them, so a backup file can never put code into the OS. The GitHub token is never part of this: it only travels encrypted, under Passwords and logins. -----
+// ----- Languages and git settings in a backup. It always carries WHICH languages are installed (their names) and the saved git name and email. With "Also copy each language's code" (Export, on by default) it also carries each language file itself and, for Python, the runtime it downloaded, so Import brings them back WITHOUT a connection. Code from a file runs with full access to this OS, so Import asks once before it restores any of it (Guest mode never does), and a language that is already saved here is never replaced by the backup's copy. Without the copies (or when they are skipped) Import downloads each language again from the VUS-OS repo's own list. The GitHub token is never part of this: it only travels encrypted, under Passwords and logins. -----
 const LANG_ID = /^[a-z0-9][a-z0-9_-]{0,31}$/i;
 const langCfgPick = c => { const o = {}; if (c && typeof c === "object" && !Array.isArray(c)) for (const k of Object.keys(c)) if (k !== "gitToken" && /^[A-Za-z][A-Za-z0-9_.-]{0,40}$/.test(k) && typeof c[k] === "string" && c[k].length <= 300) o[k] = c[k]; return o; }; // short text settings only, and never the token
+const LANG_RT = Object.assign(Object.create(null), { python: { cache: /^vus-python-(\d{1,3}\.\d{1,3}\.\d{1,3})$/, base: v => "https://cdn.jsdelivr.net/pyodide/v" + v + "/full/", mb: 12 } }); // languages that keep a downloaded runtime in Cache Storage: the cache's name, the only folder its files may come from, a rough size in MB (the runtime plus any packages used)
+const LANG_CODE_MAX = 3e6, LANG_RT_FILES = 60, LANG_RT_FILE_MAX = 80e6; // the most a backup's language may hold: code size, runtime files, size of one runtime file
+const langRtOk = (id, cn, u) => { // a runtime link from a backup is only used when it is a plain link inside that runtime's own folder (no . or .. parts, nothing the address bar would change)
+  const r = LANG_RT[id], v = r && typeof cn === "string" ? (r.cache.exec(cn) || [])[1] : "";
+  if (!v || typeof u !== "string" || u.length > 400) return false;
+  const b = r.base(v), rest = u.slice(b.length);
+  if (!u.startsWith(b) || !rest || !/^[A-Za-z0-9._~%!$&'()*+,;=:@\/-]+$/.test(rest) || rest.split("/").some(x => x === "." || x === "..")) return false;
+  try { return new URL(u).href === u; } catch { return false; }
+};
+const langRtType = u => ({ js: "text/javascript", mjs: "text/javascript", wasm: "application/wasm", zip: "application/zip", json: "application/json" })[((/\.([a-z0-9]+)$/i.exec(u.split(/[?#]/)[0]) || [])[1] || "").toLowerCase()] || "application/octet-stream"; // decided here, never taken from the backup
+const langInfoPick = x => { const o = x && typeof x === "object" && !Array.isArray(x) ? x : {}; return { name: typeof o.name === "string" ? o.name.slice(0, 60) : "", version: typeof o.version === "string" ? o.version.slice(0, 20) : "", cmds: Array.isArray(o.cmds) ? o.cmds.filter(c => typeof c === "string" && /^[a-z][a-z0-9_-]{0,19}$/i.test(c)).slice(0, 8) : [], date: Number.isFinite(o.date) ? o.date : 0 }; }; // the small info a language keeps (name, version, commands), short plain values only
+async function langCopyList() { // the installed languages whose code can go into a backup: [{ id, name, code, cache }] (cache = the name of its saved runtime in Cache Storage, "" when it has none). Never in Guest mode: Guest shares the browser's caches with the real user
+  if (GUEST) return [];
+  const have = LS("langs", {}), out = []; let names = [];
+  if (window.caches) { try { names = await caches.keys(); } catch { /* no runtime copies then */ } }
+  for (const id of have && typeof have === "object" && !Array.isArray(have) ? Object.keys(have).filter(k => LANG_ID.test(k)).slice(0, 20) : []) {
+    let code = null; try { code = await dbGet("lang|" + id, "code"); } catch { /* not saved */ }
+    if (typeof code !== "string" || !code || code.length > LANG_CODE_MAX) continue;
+    const r = LANG_RT[id.toLowerCase()], info = langInfoPick(have[id]);
+    out.push({ id, name: info.name || id, code, cache: r ? names.find(n => r.cache.test(n)) || "" : "" });
+  }
+  return out;
+}
 function langBackup() { const l = LS("langs", {}); return { ids: l && typeof l === "object" && !Array.isArray(l) ? Object.keys(l).filter(k => LANG_ID.test(k)) : [], cfg: langCfgPick(LS("langcfg", {})) }; }
-function langBackupRead(m) { return { ids: Array.isArray(m.langs) ? [...new Set(m.langs.filter(x => typeof x === "string" && LANG_ID.test(x)).map(x => x.toLowerCase()))].slice(0, 20) : [], cfg: langCfgPick(m.langcfg) }; } // a backup file can't be trusted: only plain names and short text get through
+function langBackupRead(m, ents) { // a backup file can't be trusted: only plain names, short text, and saved language code that passes the checks below get through
+  const okId = x => typeof x === "string" && LANG_ID.test(x) && !(x.toLowerCase() in Object.prototype); // (a name like "constructor" is never a language)
+  const ids = Array.isArray(m.langs) ? m.langs.filter(okId).map(x => x.toLowerCase()) : [], copies = [], by = ents ? new Map(ents.map(e => [e.name, e])) : new Map();
+  for (const c of Array.isArray(m.langCopies) ? m.langCopies.slice(0, 20) : []) {
+    if (!c || typeof c !== "object" || !Number.isInteger(c.i) || !okId(c.id)) continue;
+    const id = c.id.toLowerCase(), z = by.get("langcode/" + c.i); if (copies.some(x => x.id === id) || !z || z.size > LANG_CODE_MAX) continue;
+    const rt = [], seen = new Set(), rc = c.rt && typeof c.rt === "object" ? c.rt : null;
+    if (rc && LANG_RT[id] && Array.isArray(rc.files)) rc.files.slice(0, LANG_RT_FILES).forEach((u, j) => { const e = by.get("langrt/" + c.i + "/" + j); if (e && e.size <= LANG_RT_FILE_MAX && langRtOk(id, rc.cache, u) && !seen.has(u)) { seen.add(u); rt.push({ u, e }); } });
+    copies.push({ id, info: langInfoPick(c.info), z, rt, cache: rt.length ? rc.cache : "" });
+    if (!ids.includes(id)) ids.push(id);
+  }
+  return { ids: [...new Set(ids)].slice(0, 20), cfg: langCfgPick(m.langcfg), copies };
+}
 async function langSaveCode(id, code, info) { if (!(await dbSet("lang|" + id, code, "code"))) return false; const m = LS("langs", {}); m[id] = info; save("langs", m); return true; } // keeps a language file and its small info (the Terminal's install and Import both use it)
-async function langRestore(lg, isRep, P, tk, notes) { // the git name and email go back first, then the languages: downloaded again from the repo (never taken from the file), saved but not run
+async function langRtRestore(id, cp, P) { // a saved runtime goes back into Cache Storage under its own name; files already there are kept. Returns how many of its files are there afterwards
+  const ca = await caches.open(cp.cache), have = new Set((await ca.keys()).map(r => r.url)); let n = 0;
+  for (const f of cp.rt) {
+    { const g = P.gate(); if (g) await g; } if (P.ended) break;
+    P.status("Languages: " + (cp.info.name || id) + " runtime " + (n + 1) + " of " + cp.rt.length + "...");
+    if (!have.has(f.u)) await ca.put(f.u, new Response(await f.e.blob(), { status: 200, headers: { "Content-Type": langRtType(f.u) } }));
+    n++;
+  }
+  return n;
+}
+async function langRestore(lg, isRep, P, tk, notes, copies = []) { // the git name and email go back first, then the languages. A language whose copy the person agreed to restore comes from the backup (no connection needed); every other one is downloaded again from the repo. Saved but not run. One that is already installed here is left alone
   if (Object.keys(lg.cfg).length) {
     const cur = LS("langcfg", {}), old = cur && typeof cur === "object" && !Array.isArray(cur) ? cur : {};
     save("langcfg", isRep ? { ...lg.cfg, ...(typeof old.gitToken === "string" ? { gitToken: old.gitToken } : {}) } : { ...old, ...lg.cfg }); // the token here stays as it is: it only comes back through Passwords and logins
   }
-  const have = LS("langs", {}), got = [], unknown = [], failed = []; let list = null, off = false;
+  const have = LS("langs", {}), got = [], unknown = [], failed = [], fromBk = [], noRt = [], rtFail = []; let list = null, off = false;
   for (const id of lg.ids) {
     { const g = P.gate(); if (g) await g; } if (P.ended) break; // Pause waits here, End stops the downloads
     P.status("Languages: " + id + "...");
     try {
       if (have[id] && have[id].cmds && await dbGet("lang|" + id, "code")) continue; // already installed here
+      const cp = copies.find(c => c.id === id);
+      if (cp) { // from the backup's own copy
+        const code = new TextDecoder().decode(await cp.z.data()), nm = cp.info.name || id;
+        if (!code || code.length > LANG_CODE_MAX || !code.includes("export default")) throw new Error("not a language file");
+        let rtN = 0; if (cp.rt.length) { try { rtN = await langRtRestore(id, cp, P); } catch { rtFail.push(nm); } }
+        if (!(await langSaveCode(id, code, { name: nm, version: cp.info.version, cmds: cp.info.cmds.length ? cp.info.cmds : [id], date: Date.now() }))) throw new Error("storage is full");
+        fromBk.push(nm); if (LANG_RT[id] && !rtN && !rtFail.includes(nm)) noRt.push(nm);
+        continue;
+      }
       if (off) throw new Error("no connection");
       if (!list) { try { list = await dlGet(OS_REPO + "languages/list.json", { as: "json" }); } catch (e) { off = true; throw e; } }
       const e = list && typeof list === "object" ? list[id] : null;
       if (!e || typeof e.file !== "string" || !/^[a-z0-9_-]+[.]js$/i.test(e.file)) { unknown.push(id); continue; }
       const url = OS_REPO + "languages/" + e.file, code = await dlGet(url, { check: dlLooksOk(url) }), nm = typeof e.name === "string" ? e.name : id;
-      if (typeof code !== "string" || code.length > 3e6 || !code.includes("export default")) throw new Error("not a language file");
-      if (!(await langSaveCode(id, code, { name: nm, cmds: Array.isArray(e.cmds) ? e.cmds.filter(x => typeof x === "string").slice(0, 8) : [], date: Date.now() }))) throw new Error("storage is full");
+      if (typeof code !== "string" || code.length > LANG_CODE_MAX || !code.includes("export default")) throw new Error("not a language file");
+      if (!(await langSaveCode(id, code, { name: nm, version: typeof e.version === "string" ? e.version : "", cmds: Array.isArray(e.cmds) ? e.cmds.filter(x => typeof x === "string").slice(0, 8) : [], date: Date.now() }))) throw new Error("storage is full");
       got.push({ name: nm, size: typeof e.size === "string" ? e.size : "" });
     } catch { failed.push(id); } finally { P.set(tk, tk.done + 1); }
   }

@@ -132,15 +132,15 @@ export default {
 
     // ---------- languages: install python, then py file.py (the language file comes from the OS repo's languages/ folder) ----------
     const LANG_OK = !!sys.langs; // older VUS-OS versions don't have the language helpers yet
-    let langList = null, runH = null, statusEl = null, inputWait = null; const mods = {};
+    let langList = null, runH = null, statusEl = null, inputWait = null; const mods = {}, modDate = {}; // modDate: when the saved copy a loaded language came from was saved (a language the OS updated in the background is loaded again)
     const dl = (url, o) => sys.dl ? sys.dl(url, o) : fetch(url, { cache: "no-cache" }).then(r => { if (!r.ok) throw Object.assign(new Error("HTTP " + r.status), { status: r.status }); return o && o.as === "json" ? r.json() : r.text(); }); // downloads through the OS (GitHub or jsDelivr, whichever answers); an older VUS-OS without sys.dl gets a plain fetch
     const getList = async () => { if (langList) return langList; return langList = await dl(sys.langBase() + "list.json", { as: "json" }); };
     if (LANG_OK) getList().catch(() => {});
     const installedLangs = () => LANG_OK ? sys.langs() : {};
     const loadLang = async id => {
-      if (mods[id]) return mods[id];
+      const when = (sys.langs()[id] || {}).date; if (mods[id] && modDate[id] === when) return mods[id];
       const code = await sys.langCode(id); if (!code) throw new Error(`${id} is no longer saved. Run: install ${id}`);
-      return mods[id] = (await import(URL.createObjectURL(new Blob([code], { type: "text/javascript" })))).default;
+      modDate[id] = when; return mods[id] = (await import(URL.createObjectURL(new Blob([code], { type: "text/javascript" })))).default;
     };
     const setStatus = t => { if (!t) { if (statusEl) { statusEl.remove(); statusEl = null; } return; } if (!statusEl) statusEl = print("", "dim", false); statusEl.textContent = t; out.scrollTop = out.scrollHeight; };
     const showStop = on => { $("[data-a=stop]").style.display = on ? "" : "none"; };
@@ -379,8 +379,17 @@ export default {
         if (!LANG_OK) return print("This needs a newer VUS-OS. Run sys-upd first.", "err");
         let list; try { list = await getList(); } catch { return print("Couldn't load the language list (offline?).", "err"); }
         const have = installedLangs();
-        Object.keys(list).forEach(id => print(`${id}  ${list[id].name}  ${have[id] ? "(installed)" : "(" + (list[id].size || "not installed") + ")"}  ${list[id].desc || ""}`));
+        let upd = false;
+        for (const id of Object.keys(list)) {
+          let tag = have[id] ? "installed" : list[id].size || "not installed";
+          if (have[id]) {
+            try { const mod = await loadLang(id), st = typeof mod.status === "function" ? await mod.status() : ""; if (st === "ready") tag += ", works offline"; else if (st === "missing") tag += ", runtime not saved yet: run install " + id; else if (st === "older") tag += ", older runtime saved: run install " + id; } catch { /* just not shown */ }
+            if (list[id].version && have[id].version !== list[id].version) { tag += ", update available"; upd = true; }
+          }
+          print(`${id}  ${list[id].name}  (${tag})  ${list[id].desc || ""}`);
+        }
         print("Install one with: install <name>", "dim", false);
+        if (upd) print("Installed languages update together with VUS-OS (sys-upd), or now with: install <name>", "dim", false);
       },
       install: async a => {
         if (!LANG_OK) return print("This needs a newer VUS-OS. Run sys-upd first.", "err");
@@ -393,7 +402,7 @@ export default {
         try {
           const res = await mod.install({ say: t => print(t), status: setStatus }); setStatus("");
           if (!(await sys.langSave(id, code, { name: e.name, version: mod.version, cmds: e.cmds, date: Date.now() }))) return print("Couldn't save the language (browser storage may be full).", "err");
-          mods[id] = mod;
+          mods[id] = mod; modDate[id] = (sys.langs()[id] || {}).date;
           print(res === "current" ? `${e.name} is installed and up to date.` : `${e.name} installed.`); if (e.example) print("Try: " + e.example, "dim");
         } catch (x) { setStatus(""); print("Install failed: " + x.message, "err"); }
       },

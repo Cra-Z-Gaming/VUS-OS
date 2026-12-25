@@ -1,6 +1,8 @@
 // VUS Gallery: photos, videos and music from your Files (native app, uses os.sys). Media inside program and website folders is kept in its own section.
 export default {
   open(root, os) {
+    const IC = (n, s, pos, t) => os.icon ? os.icon(n, s, pos) : t || ""; // a small SVG icon from the OS (an older VUS-OS has none: the old text symbol t is shown instead)
+
     const sys = os.sys;
     root.innerHTML = `<style>
 .gal{position:relative;display:flex;flex-direction:column;width:100%;height:100%;font-size:13px}
@@ -12,14 +14,14 @@ export default {
 .gi{position:relative;aspect-ratio:1;background:rgba(128,128,128,.18);overflow:hidden;cursor:pointer}.gi img,.gi video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 .gi:hover,.gi.cur{outline:2px solid var(--ac)}.gi.au{background:linear-gradient(135deg,#7b4397,#dc2430)}
 .gi .nm{position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:11px;background:rgba(0,0,0,.6);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gi .ic{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.7);pointer-events:none}
+.gi .ic{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.7);pointer-events:none}.gi .ic svg{filter:drop-shadow(0 1px 4px rgba(0,0,0,.7))}
 .gempty{grid-column:1/-1;text-align:center;opacity:.6;padding:40px}
 .gtabs{gap:6px 12px}.gsrc,.gk{display:flex;gap:4px;flex-wrap:wrap}
 .gp{display:none;align-items:center;gap:8px;padding:6px 8px;background:rgba(128,128,128,.14)}.gp.show{display:flex}.gp span{width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gp audio{flex:1;height:32px;min-width:0}
 .gv{display:none;position:absolute;inset:0;background:rgba(0,0,0,.93);color:#fff;flex-direction:column;z-index:5;outline:0}.gv.show{display:flex}
 .gvt{display:flex;gap:6px;align-items:center;padding:8px;flex-wrap:wrap}.gvt span{flex:1;min-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gvb{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:0 8px 8px}.gvb img,.gvb video{max-width:100%;max-height:100%;object-fit:contain}
-</style><div class="gal"><div class="gt"><div class="gtabs"></div><select class="gs" title="Show files from one folder, or from everywhere"></select><input class="gq" placeholder="Search" autocomplete="off"><button data-a="refresh" title="Refresh">↻</button></div><div class="gg"></div><div class="gp"><button data-a="pprev">⏮</button><button data-a="pnext">⏭</button><span></span><audio controls></audio></div><div class="gv" tabindex="0"><div class="gvt"><span></span><button data-v="prev">◀</button><button data-v="next">▶</button><button data-v="slide">Slideshow</button><button data-v="bg">Set as background</button><button data-v="close">✕</button></div><div class="gvb"></div></div></div>`;
+</style><div class="gal"><div class="gt"><div class="gtabs"></div><select class="gs" title="Show files from one folder, or from everywhere"></select><input class="gq" placeholder="Search" autocomplete="off"><button data-a="refresh" title="Refresh">${IC("ui_refresh", 16, "o", "↻")}</button></div><div class="gg"></div><div class="gp"><button data-a="pprev">${IC("ui_prev", 16, "o", "⏮")}</button><button data-a="pnext">${IC("ui_next", 16, "o", "⏭")}</button><span></span><audio controls></audio></div><div class="gv" tabindex="0"><div class="gvt"><span></span><button data-v="prev">${IC("ui_chev_l", 16, "o", "◀")}</button><button data-v="next">${IC("ui_chev_r", 16, "o", "▶")}</button><button data-v="slide">Slideshow</button><button data-v="bg">Set as background</button><button data-v="close">${IC("ui_x", 16, "o", "✕")}</button></div><div class="gvb"></div></div></div>`;
     const $ = s => root.querySelector(s), grid = $(".gg"), gv = $(".gv"), gvb = $(".gvb"), gp = $(".gp"), audio = $("audio"), sel = $(".gs");
     const esc = s => (s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     const MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", bmp: "image/bmp", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", flac: "audio/flac", mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" };
@@ -65,7 +67,7 @@ export default {
       const inP = pool.filter(f => !place || f.loc === place);
       $(".gtabs").innerHTML = (nProg ? `<div class="gsrc"><button data-s="mine" class="${src === "mine" ? "on" : ""}" title="Pictures, videos and music in your own files and folders">Your files (${items.length - nProg})</button><button data-s="prog" class="${src === "prog" ? "on" : ""}" title="Pictures, videos and music inside folders that hold a program or website (games, downloaded sites)">Programs and websites (${nProg})</button></div>` : "") + `<div class="gk">` + TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l} (${k === "all" ? inP.length : inP.filter(f => f.k === k).length})</button>`).join("") + `</div>`;
       const list = shown();
-      grid.innerHTML = list.length ? list.map(f => `<div class="gi ${f.k === "audio" ? "au" : ""} ${f.id === curAudio ? "cur" : ""}" data-id="${f.id}" title="${esc(f.loc + " / " + f.name)}">${f.k === "image" ? '<img class="mm" alt="">' : f.k === "video" ? '<video class="mm" muted preload="metadata"></video><div class="ic">▶</div>' : '<div class="ic">♪</div>'}<div class="nm">${esc(f.name)}</div></div>`).join("") : '<div class="gempty">No photos, videos or music here yet.<br>Add files in File Explorer and they show up automatically.</div>';
+      grid.innerHTML = list.length ? list.map(f => `<div class="gi ${f.k === "audio" ? "au" : ""} ${f.id === curAudio ? "cur" : ""}" data-id="${f.id}" title="${esc(f.loc + " / " + f.name)}">${f.k === "image" ? '<img class="mm" alt="">' : f.k === "video" ? '<video class="mm" muted preload="metadata"></video><div class="ic">' + IC("ui_play", 34, "o", "▶") + '</div>' : '<div class="ic">' + IC("ui_note", 34, "o", "♪") + '</div>'}<div class="nm">${esc(f.name)}</div></div>`).join("") : '<div class="gempty">No photos, videos or music here yet.<br>Add files in File Explorer and they show up automatically.</div>';
       grid.querySelectorAll(".gi:not(.au)").forEach(el => io.observe(el));
     };
     const refresh = () => { scan(); draw(); };

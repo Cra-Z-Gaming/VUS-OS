@@ -8,6 +8,8 @@ const sw = ms => { const t = Math.floor(ms / 10), c = t % 100, s = Math.floor(t 
 
 export default {
   open(root, os) {
+    const IC = (n, s, pos, t) => os.icon ? os.icon(n, s, pos) : t || ""; // a small SVG icon from the OS (an older VUS-OS has none: the old text symbol t is shown instead)
+
     const css = `
 .ck{display:flex;flex-direction:column;height:100%;background:var(--el);color:var(--fg);font-family:'Segoe UI',system-ui,sans-serif;font-size:13px}
 .ck button,.ck input,.ck select{font-family:inherit;font-size:13px}
@@ -82,7 +84,7 @@ export default {
       const d = new Date();
       zones.forEach(z => {
         const r = document.createElement("div"); r.className = "ck-li";
-        r.innerHTML = `<span></span><b></b><button title="Remove">×</button>`;
+        r.innerHTML = `<span></span><b></b><button title="Remove">${IC("ui_x", 12, "o", "×")}</button>`;
         r.querySelector("span").textContent = zoneName(z); r.querySelector("b").dataset.z = z; r.querySelector("b").textContent = timeIn(d, z, false);
         r.querySelector("button").onclick = () => { zones = zones.filter(x => x !== z); os.storage.set("zones", zones); drawZones(); };
         zl.appendChild(r);
@@ -148,7 +150,7 @@ export default {
       alarms.forEach(a => {
         const r = document.createElement("div"); r.className = "ck-li";
         const when = new Date(); const [hh, mm] = a.t.split(":"); when.setHours(+hh, +mm, 0, 0);
-        r.innerHTML = `<input type="checkbox" title="On / off"><b></b><span><small></small></span><button title="Delete">×</button>`;
+        r.innerHTML = `<input type="checkbox" title="On / off"><b></b><span><small></small></span><button title="Delete">${IC("ui_x", 12, "o", "×")}</button>`;
         const cb = r.querySelector("input"); cb.checked = a.on;
         r.querySelector("b").textContent = when.toLocaleTimeString([], { hour12: !h24, hour: "numeric", minute: "2-digit" });
         r.querySelector("small").textContent = (a.n ? a.n + " · " : "") + (a.daily ? "every day" : "once");

@@ -153,13 +153,20 @@ async function selfTest() { // runs one tiny program so a broken download shows 
 }
 
 export default {
-  id: "python", name: "Python", version: "2", runtime: "pyodide-" + PY_VERSION,
+  id: "python", name: "Python", version: "3", runtime: "pyodide-" + PY_VERSION,
+
+  async status() { // does Python work offline on this device? "ready": the runtime is saved here. "older": only an older runtime is saved (install replaces it). "missing": none is saved yet (it downloads the first time Python runs online)
+    if (!self.caches) return "missing";
+    const names = await caches.keys();
+    if (names.includes(CACHE)) { const c = await caches.open(CACHE); let all = true; for (const f of FILES) if (!(await c.match(BASE + f))) all = false; if (all) return "ready"; }
+    return names.some(n => n.startsWith("vus-python-") && n !== CACHE) ? "older" : "missing";
+  },
 
   async install(h) { // h = { say(text), status(text) }. Returns "installed" or "current" (nothing new was needed)
-    for (const n of await caches.keys()) if (n.startsWith("vus-python-") && n !== CACHE) await caches.delete(n); // an older runtime is replaced
+    const dropOld = async () => { for (const n of await caches.keys()) if (n.startsWith("vus-python-") && n !== CACHE) await caches.delete(n); }; // an older runtime is replaced, but only once the new one is complete: a failed download never leaves nothing
     const cache = await caches.open(CACHE), missing = [];
     for (const f of FILES) if (!(await cache.match(BASE + f))) missing.push(f);
-    if (!missing.length) return "current";
+    if (!missing.length) { await dropOld(); return "current"; }
     for (let i = 0; i < missing.length; i++) {
       const f = missing[i], r = await fetch(BASE + f), len = +r.headers.get("content-length") || 0, parts = []; let have = 0;
       if (!r.ok) throw new Error(`Couldn't download ${f} (${r.status} ${r.statusText}).`);
@@ -169,6 +176,7 @@ export default {
       } else parts.push(new Uint8Array(await r.arrayBuffer()));
       await cache.put(BASE + f, new Response(new Blob(parts), { headers: { "content-type": TYPES[f.split(".").pop()] || "application/octet-stream" } }));
     }
+    await dropOld();
     h.status("Testing Python...");
     const bad = await selfTest();
     h.status(bad ? "" : "Test run worked.");

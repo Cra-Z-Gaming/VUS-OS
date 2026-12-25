@@ -4,6 +4,8 @@
 // Contract: export default { open(root, os) } — root is the window body, os has storage/setTitle/close/notify/sys.
 export default {
   open(root, os) {
+    const IC = (n, s, pos, t) => os.icon ? os.icon(n, s, pos) : t || ""; // a small SVG icon from the OS (an older VUS-OS has none: the old text symbol t is shown instead)
+
     const css = `
 .nt{position:relative;display:flex;height:100%;background:var(--el);color:var(--fg);font-family:'Segoe UI',system-ui,sans-serif}
 .nt button,.nt input{font-family:inherit}
@@ -96,7 +98,7 @@ export default {
         const d = document.createElement("div"); d.className = "nt-tab" + (id === cur ? " on" : "");
         const s = document.createElement("span"); s.textContent = title(n); d.appendChild(s);
         if (n.fid) { const l = document.createElement("i"); l.textContent = "file"; l.title = "Linked to a file in Files"; d.appendChild(l); }
-        const x = document.createElement("b"); x.textContent = "×"; x.title = "Close tab (the note is kept)"; x.onclick = e => { e.stopPropagation(); closeTab(id); }; d.appendChild(x);
+        const x = document.createElement("b"); if (os.icon) x.innerHTML = IC("ui_x", 11, "o"); else x.textContent = "×"; x.title = "Close tab (the note is kept)"; x.onclick = e => { e.stopPropagation(); closeTab(id); }; d.appendChild(x);
         d.onclick = () => openNote(id);
         d.onauxclick = e => { if (e.button === 1) closeTab(id); };
         tabsEl.appendChild(d);
