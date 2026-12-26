@@ -4592,10 +4592,49 @@ async function langRestore(lg, isRep, P, tk, notes, copies = []) { // the git na
       got.push({ name: nm, size: typeof e.size === "string" ? e.size : "" });
     } catch { failed.push(id); } finally { P.set(tk, tk.done + 1); }
   }
+  if (lg.ids.length) { try { save("langDirty", 3); } catch { /* the next start then compares the versions anyway */ } } // the next start (online) updates a language that is older than the repo's. Never in here: an Import does not download updates
+  P.status("");
+  if (fromBk.length) notes.push(fromBk.join(", ") + (fromBk.length === 1 ? " was" : " were") + " restored from the backup" + (fromBk.length > noRt.length + rtFail.length ? ", with no connection needed" : "") + ".");
+  if (noRt.length) notes.push(noRt.join(" and ") + " came back without " + (noRt.length === 1 ? "its" : "their") + " runtime (the backup held none), so " + (noRt.length === 1 ? "it downloads" : "they download") + " it the first time you use " + (noRt.length === 1 ? "it" : "them") + " online. Or run: install " + noRt.map(x => x.toLowerCase()).join(" / install ") + ".");
+  if (rtFail.length) notes.push("The runtime of " + rtFail.join(" and ") + " could not be saved (the browser's storage may be full). It downloads when you use " + (rtFail.length === 1 ? "it" : "them") + " online.");
   const big = got.filter(g => /[0-9]/.test(g.size) && !g.size.toLowerCase().startsWith("no ")).map(g => g.name);
   if (big.length) notes.push(big.join(" and ") + " will download " + (big.length === 1 ? "its" : "their") + " runtime the first time you use " + (big.length === 1 ? "it" : "them") + ".");
   if (unknown.length) notes.push("Not restored, because they aren't in the VUS-OS language list: " + unknown.join(", ") + ".");
-  if (failed.length) notes.push("Couldn't download these languages (no connection?). Run " + failed.map(x => "install " + x).join(" and ") + " in the Terminal when you're online.");
+  if (failed.length) notes.push("Couldn't restore these languages (no connection?). Run " + failed.map(x => "install " + x).join(" and ") + " in the Terminal when you're online.");
+}
+// ----- Languages updated together with the OS. After an OS update (Terminal: sys-upd), when the OS starts under a new version, and after an Import (a backup's language can be older), each installed language is compared with the version in the repo's languages/list.json and a newer one replaces the saved copy. Only ever with a connection and never inside Import itself. A runtime is only downloaded again when the language says (status() = "older") that the one saved here is older than the new version needs; one that was never saved here is not downloaded in the background. -----
+let langUpdating = false;
+const langDue = () => !GUEST && (+LS("langDirty", 0) > 0 || LS("langOs", "") !== OS_VERSION); // an update or an Import asked for a check, or this is the first start under this OS version
+async function langUpdate(force) { // returns the names of the languages that were updated ([] when nothing was due, nothing was newer, or there was no connection)
+  if (GUEST || langUpdating || !navigator.onLine || (!force && !langDue())) return [];
+  const have = LS("langs", {}), ids = have && typeof have === "object" && !Array.isArray(have) ? Object.keys(have).filter(k => LANG_ID.test(k)) : [], left = +LS("langDirty", 0), tries = left > 0 ? left : 3;
+  if (!ids.length) { save("langOs", OS_VERSION); save("langDirty", 0); return []; }
+  langUpdating = true;
+  const done = []; let failed = 0, ran = false;
+  try {
+    let list; try { list = await dlGet(OS_REPO + "languages/list.json", { as: "json" }); } catch { return []; } // no answer from GitHub or jsDelivr: it tries again at the next start
+    if (!list || typeof list !== "object" || Array.isArray(list)) return [];
+    ran = true;
+    for (const id of ids) {
+      const e = list[id], cur = have[id] && typeof have[id] === "object" ? have[id] : {};
+      if (!e || typeof e !== "object" || typeof e.file !== "string" || !/^[a-z0-9_-]+[.]js$/i.test(e.file) || typeof e.version !== "string" || cur.version === e.version) continue;
+      let u = ""; try {
+        const url = OS_REPO + "languages/" + e.file, code = await dlGet(url, { check: dlLooksOk(url) });
+        if (typeof code !== "string" || code.length > LANG_CODE_MAX || !code.includes("export default")) throw new Error("not a language file");
+        u = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+        const mod = (await import(u)).default; if (!mod || mod.id !== id) throw new Error("wrong language file");
+        if (typeof mod.status === "function" && await mod.status() === "older") { // its runtime here is older than this version needs: replace it now, while there is a connection (the old one stays until the new one is complete)
+          notify("Updating " + (e.name || id), "Downloading the new runtime" + (e.size && /[0-9]/.test(e.size) ? " (" + e.size.replace(/ download$/, "") + ")" : "") + ". You can keep working.");
+          await mod.install({ say: () => {}, status: () => {} });
+        }
+        if (!(await langSaveCode(id, code, { name: typeof e.name === "string" ? e.name : id, version: typeof mod.version === "string" ? mod.version : e.version, cmds: Array.isArray(e.cmds) ? e.cmds.filter(x => typeof x === "string").slice(0, 8) : [], date: Date.now() }))) throw new Error("storage is full");
+        done.push(typeof e.name === "string" ? e.name : id);
+      } catch { failed++; } finally { if (u) URL.revokeObjectURL(u); }
+    }
+  } finally { langUpdating = false; }
+  if (ran) { save("langOs", OS_VERSION); save("langDirty", failed ? Math.max(0, tries - 1) : 0); } // a language that failed is tried again at the next start (3 tries in all)
+  if (done.length) notify("Languages updated", done.join(", ") + (done.length === 1 ? " was" : " were") + " updated along with VUS-OS.");
+  return done;
 }
 // ----- Downloaded songs in a backup. Some apps keep downloads in the browser's Cache Storage (MZK: the cache "mzk-offline-v1"), which an ordinary backup never holds. Only caches listed in CACHE_SAVE are handled, and only links that start with that cache's own base. Export saves the LIST of links and, when ticked, the files too (they work offline, but make the backup big). Import downloads a song again from GitHub (jsDelivr when GitHub doesn't answer) or takes it from the backup, puts it back only under a link that passed the same check, and keeps what is already here. Nothing else from a backup is ever fetched. -----
 const CACHE_SAVE = [{ name: "mzk-offline-v1", app: "MZK", what: "songs", label: "MZK downloaded songs", base: "https://raw.githubusercontent.com/Cra-Z-Gaming/mzk/" }], CACHE_MAX = 20000;
@@ -4748,10 +4787,10 @@ function bkDialog(o) { // o: { narrow (a smaller card), icon, title, sub, lead, 
   });
 }
 // ----- Locked parts of a backup. A padlock next to an export option (apps, languages, desktop positions, Start menu, settings) moves that option out of the plain manifest into the encrypted part of the file (secure.bin), so restoring it needs the backup's passphrase. Sign-in databases of other pages (like MZK's firebaseLocalStorageDb, which holds a login token) always travel there too, never in "Save most apps data". -----
-const LOCKABLE = Object.assign(Object.create(null), { apps: ["apps", "recentApps"], langs: ["langs", "langcfg"], pos: ["pos"], startmenu: ["startPins", "pinned"], settings: ["settings", "winGeo"], appearance: ["settings"], clock: ["settings"], cursor: ["settings"], windows: ["settings", "winGeo"], system: ["settings"] }); // option -> the manifest fields it holds (no prototype, so a name like "constructor" in a backup is not "known")
+const LOCKABLE = Object.assign(Object.create(null), { apps: ["apps", "recentApps"], langs: ["langs", "langcfg", "langCopies"], pos: ["pos"], startmenu: ["startPins", "pinned"], settings: ["settings", "winGeo"], appearance: ["settings"], clock: ["settings"], cursor: ["settings"], windows: ["settings", "winGeo"], system: ["settings"] }); // option -> the manifest fields it holds (no prototype, so a name like "constructor" in a backup is not "known")
 const LOCK_NAME = { apps: "apps", langs: "languages", pos: "desktop positions", startmenu: "Start menu and taskbar pins", settings: "settings", appearance: "appearance settings", clock: "clock settings", cursor: "cursor settings", windows: "window settings", system: "update, storage and Recycle Bin settings" };
 const SUBLOCK = ["appearance", "clock", "cursor", "windows", "system"]; // the Settings switches that have a padlock of their own: one locks only its own group of settings (the "windows" one also the remembered window positions), and the Settings padlock covers all of them
-const LOCK_ARR = ["apps", "recentApps", "langs", "startPins", "pinned"], LOCK_OBJ = ["pos", "settings", "winGeo", "langcfg"];
+const LOCK_ARR = ["apps", "recentApps", "langs", "langCopies", "startPins", "pinned"], LOCK_OBJ = ["pos", "settings", "winGeo", "langcfg"];
 const isLoginDb = n => /^firebaseLocalStorageDb$/i.test(n) || SITE_SECRET.test(n); // a database name that looks like a sign-in
 const lockedIn = m => Array.isArray(m.locked) ? m.locked.filter(k => typeof k === "string" && k in LOCKABLE) : []; // the parts a backup says are locked
 function lockPick(mx) { // the locked parts after the passphrase: only known fields, and only the right kind of value
@@ -4767,6 +4806,7 @@ function lockEntry(name, text) { // a saved database taken out of the encrypted 
 async function exportPicker() { // resolves with the ticked options (apps, files, pos, startmenu, settings groups, site + groups[] + dbs[], passwords + pass) or null
   const sc = GUEST ? { groups: {}, secret: {}, dbs: [], appKeys: [] } : await scanSiteData(), nSec = Object.values(sc.secret).reduce((t, l) => t + l.length, 0);
   const cs = await cacheScan(); // downloaded songs and the like (see CACHE_SAVE)
+  const lcl = await langCopyList(), lcRt = lcl.filter(x => x.cache).length, lcBytes = lcl.reduce((t, x) => t + x.code.length, 0) + lcl.reduce((t, x) => t + (x.cache ? LANG_RT[x.id.toLowerCase()].mb * 1e6 : 0), 0), lcOn = LS("xpLangCopies", true) !== false; // the languages' code and saved runtime (see "Languages and git settings in a backup")
   const ld = GUEST ? [] : sc.dbs.filter(isLoginDb); // sign-in databases of other pages: they only travel under Passwords and logins, encrypted
   const gs = GUEST ? [] : await gameDbScan(sc.dbs), gOn = LS("xpGames", {}); // downloaded games (see GAME_DBS); your last choice for each app is remembered
   return new Promise(res => {
@@ -4779,7 +4819,7 @@ async function exportPicker() { // resolves with the ticked options (apps, files
     const siteBox = Object.keys(sc.groups).length || sc.dbs.length - ld.length || sc.appKeys.length ? cb("site", "Save most apps data") + '<p style="font-size:12px;opacity:.7;margin:0 0 6px 26px">Saves from games and other apps on this site (scores, progress, settings), plus the data VUS-OS apps keep (like Notes). Only pages hosted on this same site can be read.</p>' : "";
     const inp = "width:100%;padding:6px 8px;background:rgba(128,128,128,.2);border:1px solid rgba(128,128,128,.6);color:inherit;outline:0";
     const lb = langBackup(), lbWhat = [lb.ids.length && "which languages are installed (" + esc(lb.ids.join(", ")) + ")", Object.keys(lb.cfg).length && "your Git name and email"].filter(Boolean).join(" and ");
-    const langBox = lbWhat ? cbl("langs", "Languages and Git settings") + '<p style="font-size:12px;opacity:.7;margin:0 0 6px 26px">Saves ' + lbWhat + ". The Git token is never saved here (it only goes in under Passwords and logins, encrypted). Import downloads the languages again from the VUS-OS repo, so the backup holds no code.</p>" : "";
+    const langBox = lbWhat ? cbl("langs", "Languages and Git settings") + '<p style="font-size:12px;opacity:.7;margin:0 0 6px 26px">Saves ' + lbWhat + ". The Git token is never saved here (it only goes in under Passwords and logins, encrypted). Without the switch below, Import downloads the languages again from the VUS-OS repo.</p>" + (lcl.length ? cb("langcopies", "Also copy each language's code (" + lcl.length + ")", 1, !lcOn) + `<p style="font-size:12px;opacity:.7;margin:0 0 6px 26px">Saves the language files (${esc(lcl.map(x => x.name).join(", "))})${lcRt ? " and the runtime Python downloaded (about " + LANG_RT.python.mb + " MB or more, it also holds any packages you used)" : ""} as they are today. After an Import they work without internet. Your choice is remembered.</p>` : "") : "";
     const mbT = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB", pnote = 'font-size:12px;opacity:.7;margin:0 0 6px 26px';
     const cacheBox = cs.map((c, i) => cb("cache" + i, esc(c.label) + " (" + c.urls.length + ")") + `<p style="${pnote}">Saves the list of ${c.urls.length} ${esc(c.what)} you downloaded${c.bytes ? " (about " + mbT(c.bytes) + " on this device)" : ""}. Import downloads them again from GitHub, so you need a connection then.</p>` + cb("cachefiles" + i, "Also copy the " + esc(c.what) + " into the backup", 1, 1) + `<p style="${pnote}">They then come back without a connection, but the backup gets ${c.bytes ? "about " + mbT(c.bytes) : "much"} bigger.${c.bytes > 3.5e9 ? " That is too big: a backup can't be over 4 GB." : ""}</p>`).join("");
     const al = appCopyList(), alBytes = al.reduce((t, x) => t + ((metaAll()[x.a.name] || {}).size || 0), 0), aOn = LS("xpAppCopies", true) !== false; // the apps' code (see "App copies")
@@ -4794,7 +4834,7 @@ async function exportPicker() { // resolves with the ticked options (apps, files
     };
     paintLocks();
     const xest = document.createElement("p"); xest.className = "xest"; o.querySelector(".bkf").before(xest);
-    const paintSize = () => { const on = n => !!o.querySelector(`[data-c="${n}"]:checked`); xest.textContent = "Rough size: " + fmt((on("files") ? sizeSum(fmeta()) : 0) + (on("apps") && on("appcopies") ? alBytes : 0)) + " of files and app copies. Saves from games and other pages, and downloaded songs, add to this. Recycle Bin items are not included."; };
+    const paintSize = () => { const on = n => !!o.querySelector(`[data-c="${n}"]:checked`); xest.textContent = "Rough size: " + fmt((on("files") ? sizeSum(fmeta()) : 0) + (on("apps") && on("appcopies") ? alBytes : 0) + (on("langs") && on("langcopies") ? lcBytes : 0)) + " of files, app copies and language copies. Saves from games and other pages, and downloaded songs, add to this. Recycle Bin items are not included."; };
     paintSize(); o.addEventListener("change", paintSize);
     o.onchange = e => {
       const t = e.target, n = t.dataset.c;
@@ -4802,6 +4842,7 @@ async function exportPicker() { // resolves with the ticked options (apps, files
       if (n === "settings") o.querySelectorAll("[data-c=appearance],[data-c=cursor],[data-c=clock],[data-c=windows],[data-c=system]").forEach(c => c.checked = t.checked);
       else if (n === "passwords") o.querySelector(".xpw").style.display = t.checked ? "block" : "none";
       else if (n === "apps") { const sub = o.querySelector('[data-c="appcopies"]'); if (sub) sub.disabled = !t.checked; } // the code switch only works with "Downloaded apps"
+      else if (n === "langs") { const sub = o.querySelector('[data-c="langcopies"]'); if (sub) sub.disabled = !t.checked; } // and this one only with "Languages and Git settings"
       else if (n === "site") o.querySelectorAll('[data-c^="games"]').forEach(c => { c.disabled = !t.checked; }); // the games switches only work with "Save most apps data"
       else if (/^cache\d+$/.test(n)) { const sub = o.querySelector('[data-c="cachefiles' + n.slice(5) + '"]'); if (sub) { sub.disabled = !t.checked; if (!t.checked) sub.checked = false; } } // the files switch only works with the list switch
     };
@@ -4824,6 +4865,7 @@ async function exportPicker() { // resolves with the ticked options (apps, files
       r.appKeys = r.site ? sc.appKeys : [];
       r.cache = cs.map((c, i) => r["cache" + i] ? { ...c, files: !!r["cachefiles" + i] } : null).filter(Boolean); // downloaded songs: which caches, and with or without the files
       r.appcopies = !!(r.apps && r.appcopies); if (al.length) { try { save("xpAppCopies", !!o.querySelector('[data-c="appcopies"]').checked); } catch { /* remembering is optional */ } }
+      r.langcopies = !!(r.langs && r.langcopies); if (lcl.length) { try { save("xpLangCopies", !!o.querySelector('[data-c="langcopies"]').checked); } catch { /* remembering is optional */ } }
       r.gameScan = gs; r.gamesOff = r.site ? gs.filter((g, i) => !r["games" + i]) : []; // apps whose downloaded games stay out of this backup
       if (r.site && gs.length) { try { const k = LS("xpGames", {}), kk = k && typeof k === "object" && !Array.isArray(k) ? k : {}; gs.forEach((g, i) => { kk[g.app] = !!r["games" + i]; }); save("xpGames", kk); } catch { /* remembering is optional */ } }
       r.siteScan = sc; o.remove(); res(r);
@@ -4866,9 +4908,9 @@ function makeExportPanel(title = "Exporting backup", cancellable = true, ctl = f
     P.tasks.push(t); P.draw(true); return t;
   };
   P.addGroup = (label, total, w = 1, fmt) => { // a task with its own little bars underneath (one per item); the arrow opens and closes them
-    const row = document.createElement("div"); row.className = "xr"; row.innerHTML = `<span></span><b class="xt">▸ ${esc(label)}</b><div class="xb"><i></i></div><div class="xk" hidden></div>`; list.appendChild(row);
+    const row = document.createElement("div"); row.className = "xr"; row.innerHTML = `<span></span><b class="xt">${ico("ui_chev_r", 10)}${esc(label)}</b><div class="xb"><i></i></div><div class="xk" hidden></div>`; list.appendChild(row);
     const box = row.querySelector(".xk"), arrow = row.querySelector(".xt");
-    arrow.onclick = () => { box.hidden = !box.hidden; arrow.textContent = (box.hidden ? "▸ " : "▾ ") + label; };
+    arrow.onclick = () => { box.hidden = !box.hidden; arrow.classList.toggle("open", !box.hidden); };
     const t = { total: Math.max(1, total), done: 0, w, unit: "", fmt, nDone: 0, sp: row.querySelector("span"), bar: row.querySelector(".xb i"), box };
     P.tasks.push(t); P.draw(true); return t;
   };
@@ -4921,7 +4963,31 @@ async function doExport(opt = {}) { // resolves true when a backup file was made
     }
     P.status(""); if (cp.length) m.appCopies = cp;
   }
-  if (c.langs) { const lb = langBackup(); if (lb.ids.length) m.langs = lb.ids; if (Object.keys(lb.cfg).length) m.langcfg = lb.cfg; } // installed languages by name only (Import downloads them again) and the git name and email, never the token
+  if (c.langs) { const lb = langBackup(); if (lb.ids.length) m.langs = lb.ids; if (Object.keys(lb.cfg).length) m.langcfg = lb.cfg; } // the installed languages' names and the git name and email, never the token
+  const langMiss = []; // languages that went in without their downloaded runtime
+  if (c.langs && c.langcopies) { // each installed language's code, and its saved runtime (Python): Import then needs no connection
+    const ll = await langCopyList(), cp = [], tkG = ll.length ? P.add("Language copies (" + ll.length + ")", ll.length, 1) : null;
+    for (const L of ll) {
+      P.check(); P.status("Copying " + L.name + "...");
+      const i = cp.length, x = { id: L.id, i, info: langInfoPick(LS("langs", {})[L.id]), size: L.code.length };
+      entries.push({ name: "langcode/" + i, data: new TextEncoder().encode(L.code) });
+      if (L.cache) {
+        const files = [];
+        try {
+          const ca = await caches.open(L.cache);
+          for (const rq of await ca.keys()) {
+            P.check(); if (files.length >= LANG_RT_FILES || !langRtOk(L.id.toLowerCase(), L.cache, rq.url)) continue;
+            const r = await ca.match(rq); if (!r || !r.ok) continue;
+            const b = await r.blob(); if (b.size > LANG_RT_FILE_MAX) continue;
+            entries.push({ name: "langrt/" + i + "/" + files.length, blob: b }); files.push(rq.url);
+          }
+        } catch (err) { if (err && err.message === "Export cancelled") throw err; /* the language goes in without its runtime */ }
+        if (files.length) x.rt = { cache: L.cache, files }; else langMiss.push(L.name);
+      } else if (LANG_RT[L.id.toLowerCase()]) langMiss.push(L.name);
+      cp.push(x); P.set(tkG, tkG.done + 1);
+    }
+    P.status(""); if (cp.length) m.langCopies = cp;
+  }
   if (c.files) {
     m.files = fmeta(); m.folders = folders(); m.favs = favs(); m.recent = recentIds();
     for (const f of m.files) { const b = await dbGet(f.id, "files"); if (b) entries.push({ name: "files/" + f.id, blob: b, date: f.mod }); } // Blob references only, the data is read one file at a time while zipping
@@ -5006,7 +5072,7 @@ async function doExport(opt = {}) { // resolves true when a backup file was made
   const dn = new Date(), pad = n => String(n).padStart(2, "0"), fname = "vus-os-backup " + (dn.getMonth() + 1) + "." + dn.getDate() + "." + dn.getFullYear() + " " + pad(dn.getHours()) + "-" + pad(dn.getMinutes()) + ".zip"; // month.day.year 24-hour time (a colon can't be used in file names)
   P.check(); dlBlob(fname, zip);
   save("lastBackup", Date.now()); // Settings > Storage & backup shows this time, and the backup reminder counts from it
-  notify("Backup saved", fname + " was downloaded." + (m.locked ? " Locked with your passphrase: " + m.locked.map(k => LOCK_NAME[k]).join(", ") + "." : "") + (appMiss.length ? " App code not copied (never opened and no connection): " + appMiss.join(", ") + "." : "") + (unread.length ? " Could not read: " + unread.join(", ") + "." : "") + (c.site && c.gamesOff && c.gamesOff.length ? " Left out: " + c.gamesOff.map(g => g.games + " " + g.label).join(", ") + "." : "") + (posDrop ? " Left out " + posDrop + " icon position" + (posDrop === 1 ? "" : "s") + " of files and apps that no longer exist." : ""));
+  notify("Backup saved", fname + " was downloaded." + (m.locked ? " Locked with your passphrase: " + m.locked.map(k => LOCK_NAME[k]).join(", ") + "." : "") + (appMiss.length ? " App code not copied (never opened and no connection): " + appMiss.join(", ") + "." : "") + (langMiss.length ? " Runtime not copied (not downloaded on this device yet): " + langMiss.join(", ") + "." : "") + (unread.length ? " Could not read: " + unread.join(", ") + "." : "") + (c.site && c.gamesOff && c.gamesOff.length ? " Left out: " + c.gamesOff.map(g => g.games + " " + g.label).join(", ") + "." : "") + (posDrop ? " Left out " + posDrop + " icon position" + (posDrop === 1 ? "" : "s") + " of files and apps that no longer exist." : ""));
   const shown = P.finish("Backup ready. Your browser is now saving the file, which can take a minute for a big backup.", 20000); // the panel stays so there is feedback while the browser writes the download
   if (opt.copy) { shown.then(() => { P.el.remove(); if (XP === P) XP = null; }); return true; } // "Save a copy first": the question comes back at once, and the box goes away by itself
   await shown; return true;
@@ -5116,9 +5182,10 @@ async function doImport(file) {
   let ents, m;
   try { ents = await readZip(file); m = JSON.parse(new TextDecoder().decode(await ents.find(e => e.name === "manifest.json").data())); if (m.app !== "vus-os") throw 0; }
   catch { return bkDialog({ narrow: 1, icon: "warn", title: "Not a backup", lead: "That file is not a VUS-OS backup.", buttons: [["OK", true]] }); }
-  let lg = langBackupRead(m); // (let: locked languages are read again after the passphrase)
+  const lgRead = () => { const x = langBackupRead(m, ents); if (GUEST) x.copies = []; return x; }; // (Guest mode never restores saved code)
+  let lg = lgRead(); // (let: locked languages are read again after the passphrase)
   const acAll = GUEST ? [] : appCopyRead(m, ents), ck = GUEST ? [] : cacheBackupRead(m), ckN = ck.reduce((s, L) => s + L.items.length, 0); // downloaded songs the backup holds (checked)
-  const parts = [m.apps && `${m.apps.length} apps${acAll.length ? " (" + acAll.length + " with saved code)" : ""}`, lg.ids.length && `${lg.ids.length} language${lg.ids.length === 1 ? "" : "s"} (${lg.ids.join(", ")})`, Object.keys(lg.cfg).length && "Git name and email", ...ck.map(L => `${L.items.length} downloaded ${L.c.what} (${L.c.app}${L.files.size ? ", with the files" : ""})`), m.files && (m.bgOnly ? "background picture" : `${m.files.length} files`), m.folders && `${m.folders.length} folders`, m.pos && "desktop positions", m.favs && m.favs.length && `${m.favs.length} favorites`, m.winGeo && "window positions", m.startPins && "Start menu tiles", m.pinned && m.pinned.length && "taskbar pins", m.site && `${m.site.keys + (m.site.app || 0)} saved items from other pages and apps${m.site.dbs ? " and " + m.site.dbs + " database" + (m.site.dbs === 1 ? "" : "s") : ""}`, m.secure && m.secure.pw !== 0 && (m.secure.git ? "saved passwords and GitHub token (encrypted)" : "saved passwords (encrypted)"), m.secure && +m.secure.dbs > 0 && `${+m.secure.dbs} saved sign-in database${+m.secure.dbs === 1 ? "" : "s"} from other pages (encrypted)`, !GUEST && lockedIn(m).length && "locked parts, restored only with the passphrase (" + lockedIn(m).map(k => LOCK_NAME[k]).join(", ") + ")", m.settings && "settings"].filter(Boolean);
+  const parts = [m.apps && `${m.apps.length} apps${acAll.length ? " (" + acAll.length + " with saved code)" : ""}`, lg.ids.length && `${lg.ids.length} language${lg.ids.length === 1 ? "" : "s"} (${lg.ids.join(", ")})${lg.copies.length ? " with saved code" : ""}`, Object.keys(lg.cfg).length && "Git name and email", ...ck.map(L => `${L.items.length} downloaded ${L.c.what} (${L.c.app}${L.files.size ? ", with the files" : ""})`), m.files && (m.bgOnly ? "background picture" : `${m.files.length} files`), m.folders && `${m.folders.length} folders`, m.pos && "desktop positions", m.favs && m.favs.length && `${m.favs.length} favorites`, m.winGeo && "window positions", m.startPins && "Start menu tiles", m.pinned && m.pinned.length && "taskbar pins", m.site && `${m.site.keys + (m.site.app || 0)} saved items from other pages and apps${m.site.dbs ? " and " + m.site.dbs + " database" + (m.site.dbs === 1 ? "" : "s") : ""}`, m.secure && m.secure.pw !== 0 && (m.secure.git ? "saved passwords and GitHub token (encrypted)" : "saved passwords (encrypted)"), m.secure && +m.secure.dbs > 0 && `${+m.secure.dbs} saved sign-in database${+m.secure.dbs === 1 ? "" : "s"} from other pages (encrypted)`, !GUEST && lockedIn(m).length && "locked parts, restored only with the passphrase (" + lockedIn(m).map(k => LOCK_NAME[k]).join(", ") + ")", m.settings && "settings"].filter(Boolean);
   if (!parts.length) return bkDialog({ narrow: 1, icon: "warn", title: "Empty backup", lead: "That backup is empty.", buttons: [["OK", true]] });
   const bkRows = []; // what is inside, one card per kind of thing
   const nW = (n, w) => n + " " + w + (n === 1 ? "" : "s"), lkd = GUEST ? [] : lockedIn(m);
@@ -5129,7 +5196,7 @@ async function doImport(file) {
   if (lay.length) bkRows.push({ icon: "layout", title: "Desktop layout", text: lay.join(", ") });
   const stg = [m.settings && "settings", m.winGeo && "window positions"].filter(Boolean);
   if (stg.length) bkRows.push({ icon: "gear", title: "Settings", text: stg.join(", ") });
-  if (lg.ids.length || Object.keys(lg.cfg).length) bkRows.push({ icon: "lang", title: "Languages and Git settings", text: [lg.ids.length && nW(lg.ids.length, "language") + " (" + lg.ids.join(", ") + ")", Object.keys(lg.cfg).length && "Git name and email"].filter(Boolean).join(", ") });
+  if (lg.ids.length || Object.keys(lg.cfg).length) bkRows.push({ icon: "lang", title: "Languages and Git settings", text: [lg.ids.length && nW(lg.ids.length, "language") + " (" + lg.ids.join(", ") + ")" + (lg.copies.length ? ", " + lg.copies.length + " with saved code (they work offline)" : ""), Object.keys(lg.cfg).length && "Git name and email"].filter(Boolean).join(", ") });
   if (m.site) { const sb = (Array.isArray(m.site.dbList) ? m.site.dbList : []).reduce((t, x) => t + (x && +x.bytes > 0 ? +x.bytes : 0), 0), si = (m.site.keys || 0) + (m.site.app || 0); bkRows.push({ icon: "db", title: "Saved data from other pages", text: [si && nW(si, "saved item"), m.site.dbs && nW(m.site.dbs, "database") + (sb ? " (" + dbSizeText(sb) + ")" : "")].filter(Boolean).join(", ") || "Nothing to restore", chip: m.site.dbs ? "You choose which" : "" }); }
   for (const L of ck) bkRows.push({ icon: "music", title: "Downloaded " + L.c.what, text: nW(L.items.length, "item") + " from " + L.c.app + (L.files.size ? ", with the files" : ", downloaded again on import") });
   if (m.secure && !GUEST) bkRows.push({ icon: "key", title: "Passwords and sign-ins", text: [m.secure.pw !== 0 && (m.secure.git ? "saved passwords and GitHub token" : "saved passwords"), +m.secure.dbs > 0 && nW(+m.secure.dbs, "sign-in database") + " from other pages"].filter(Boolean).join(", ") || "Encrypted", chip: "Encrypted", lock: 1 });
@@ -5165,7 +5232,7 @@ async function doImport(file) {
       if (!ok) secure = null;
     }
     if (secure) { // the locked parts join the manifest, and the sign-in databases join the saved databases of the zip
-      { const lp = lockPick(secure.mx); if (lp.settings && m.settings && typeof m.settings === "object" && !Array.isArray(m.settings)) lp.settings = { ...m.settings, ...lp.settings }; Object.assign(m, lp); } lg = langBackupRead(m); // (a locked group of settings joins the plain ones)
+      { const lp = lockPick(secure.mx); if (lp.settings && m.settings && typeof m.settings === "object" && !Array.isArray(m.settings)) lp.settings = { ...m.settings, ...lp.settings }; Object.assign(m, lp); } lg = lgRead(); // (a locked group of settings joins the plain ones)
       const ld = Array.isArray(secure.dbs) ? secure.dbs.slice(0, 20).filter(d => d && typeof d.name === "string" && d.name.length <= 200 && typeof d.text === "string" && d.text.length <= 25e6) : [];
       if (ld.length) {
         if (!m.site || typeof m.site !== "object") m.site = { keys: 0, dbs: 0, app: 0, dbList: [] };
@@ -5175,16 +5242,23 @@ async function doImport(file) {
       }
     }
   }
-  const notes = []; let ac = [];
-  if (acAll.length) { // saved app code: ask first, because code from a file runs with full access to this OS
-    const fresh = []; for (const c of acAll) if (typeof await dbGet(c.e.name) !== "string") fresh.push(c);
-    if (acAll.length > fresh.length) notes.push((acAll.length - fresh.length) + " app" + (acAll.length - fresh.length === 1 ? " already has" : "s already have") + " a saved copy here, so the backup's copy was kept out.");
-    if (fresh.length) {
-      const a = await bkDialog({ icon: "apps", title: `Restore ${fresh.length} saved app${fresh.length === 1 ? "" : "s"}?`, sub: "Restoring them lets those apps open without internet.", rowsTitle: "Saved copies", rows: [{ icon: "apps", title: fresh.slice(0, 8).map(c => c.e.name).join(", ") + (fresh.length > 8 ? " and " + (fresh.length - 8) + " more" : ""), text: "The code of each app as it was when the backup was made" }], warn: "An app runs with full access to this OS, like any app you install, so only restore copies from a backup you made yourself.", buttons: [["Restore the apps", "y"], ["Skip the app copies", "n"], ["Cancel", false]] });
-      if (!a) return;
-      if (a === "y") ac = fresh; else notes.push("App copies were skipped: those apps download again when you open them online.");
-    }
-  } else if (m.appCopies && GUEST) notes.push("Saved app code was skipped in Guest mode.");
+  const notes = []; let ac = [], lcp = [];
+  const freshA = [], freshL = []; // saved code the backup holds that this browser does not have yet (an app or language already saved here is never replaced)
+  for (const c of acAll) if (typeof await dbGet(c.e.name) !== "string") freshA.push(c);
+  { const hv = LS("langs", {}); for (const c of lg.copies) if (!(hv[c.id] && hv[c.id].cmds && typeof await dbGet("lang|" + c.id, "code") === "string")) freshL.push(c); }
+  if (acAll.length > freshA.length) notes.push((acAll.length - freshA.length) + " app" + (acAll.length - freshA.length === 1 ? " already has" : "s already have") + " a saved copy here, so the backup's copy was kept out.");
+  if (lg.copies.length > freshL.length) notes.push((lg.copies.length - freshL.length) + " language" + (lg.copies.length - freshL.length === 1 ? " is" : "s are") + " already installed here, so the backup's copy was kept out.");
+  if (freshA.length || freshL.length) { // saved code: ask ONCE, because code from a file runs with full access to this OS
+    const kind = !freshL.length ? "app" : !freshA.length ? "language" : "both", nA = freshA.length, nL = freshL.length, rtB = freshL.reduce((t, c) => t + c.rt.reduce((u, f) => u + f.e.size, 0), 0), rows = [];
+    if (nA) rows.push({ icon: "apps", title: freshA.slice(0, 8).map(c => c.e.name).join(", ") + (nA > 8 ? " and " + (nA - 8) + " more" : ""), text: "The code of each app as it was when the backup was made" });
+    if (nL) rows.push({ icon: "lang", title: freshL.map(c => c.info.name || c.id).join(", "), text: "The code of each language as it was when the backup was made" + (rtB ? ", and the runtime it downloaded (" + fmt(rtB) + ")" : "") });
+    const a = await bkDialog({ icon: kind === "language" ? "lang" : "apps", title: kind === "app" ? `Restore ${nA} saved app${nA === 1 ? "" : "s"}?` : kind === "language" ? `Restore ${nL} saved language${nL === 1 ? "" : "s"}?` : "Restore the saved apps and languages?", sub: kind === "app" ? "Restoring them lets those apps open without internet." : kind === "language" ? "Restoring them lets those languages work without internet." : "Restoring them lets them work without internet.", rowsTitle: "Saved copies", rows, warn: (kind === "app" ? "An app runs" : kind === "language" ? "A language runs" : "An app or a language runs") + " with full access to this OS, like any app you install, so only restore copies from a backup you made yourself.", buttons: [[kind === "app" ? "Restore the apps" : kind === "language" ? "Restore the languages" : "Restore them", "y"], [kind === "app" ? "Skip the app copies" : kind === "language" ? "Skip the language copies" : "Skip the copies", "n"], ["Cancel", false]] });
+    if (!a) return;
+    if (a === "y") { ac = freshA; lcp = freshL; }
+    else { if (nA) notes.push("App copies were skipped: those apps download again when you open them online."); if (nL) notes.push("Language copies were skipped: those languages download again from the repo now (needs a connection)."); }
+  }
+  if (m.appCopies && GUEST) notes.push("Saved app code was skipped in Guest mode.");
+  if (m.langCopies && GUEST) notes.push("Saved language code was skipped in Guest mode.");
   let dbE = m.site && !GUEST ? ents.filter(z => /^sitedb\/\d+\.ndjson$/.test(z.name)) : [], dbOpt = {};
   if (dbE.length) { // pick the saved databases first, so a giant one can be left out before anything starts
     const pk = await pickImportDbs(dbE, m, isRep); if (!pk) return;
@@ -5237,7 +5311,7 @@ async function doImport(file) {
   if (strs(m.startPins)) save("startPins", isRep ? strs(m.startPins) : [...new Set([...startKeys(), ...strs(m.startPins)])]);
   if (strs(m.pinned)) save("pinned", isRep ? strs(m.pinned) : [...new Set([...pinnedKeys(), ...strs(m.pinned)])]);
   P.set(tkS, 1);
-  if (lg.ids.length || Object.keys(lg.cfg).length) await langRestore(lg, isRep, P, tkL, notes);
+  if (lg.ids.length || Object.keys(lg.cfg).length) await langRestore(lg, isRep, P, tkL, notes, lcp);
   if (m.site && GUEST) notes.push("Saves from other pages were skipped in Guest mode.");
   else if (m.site) {
     const e = ents.find(z => z.name === "sitedata.json");
@@ -5387,7 +5461,7 @@ function drawFly() {
     cal = cal || { y: now.getFullYear(), m: now.getMonth() };
     const first = new Date(cal.y, cal.m, 1), cells = [];
     for (let i = 0; i < 42; i++) { const d = new Date(cal.y, cal.m, 1 - first.getDay() + i); cells.push(`<span class="${d.getMonth() !== cal.m ? "o" : ""} ${d.toDateString() === now.toDateString() ? "t" : ""}">${d.getDate()}</span>`); }
-    f.innerHTML = `<div class="cal-h">${calTime()}</div><div class="cal-d">${now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</div><div class="cal-n"><b>${first.toLocaleDateString([], { month: "long", year: "numeric" })}</b><span><button data-c="-1">▲</button><button data-c="1">▼</button></span></div><div class="cal-g">${["S", "M", "T", "W", "T", "F", "S"].map(x => `<span class="w">${x}</span>`).join("")}${cells.join("")}</div><div style="margin-top:10px"><a data-c="today">Go to today</a></div>${calFlyHtml()}`;
+    f.innerHTML = `<div class="cal-h">${calTime()}</div><div class="cal-d">${now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</div><div class="cal-n"><b>${first.toLocaleDateString([], { month: "long", year: "numeric" })}</b><span><button data-c="-1">${ico("ui_chev_u", 14, "o")}</button><button data-c="1">${ico("ui_chev_d", 14, "o")}</button></span></div><div class="cal-g">${["S", "M", "T", "W", "T", "F", "S"].map(x => `<span class="w">${x}</span>`).join("")}${cells.join("")}</div><div style="margin-top:10px"><a data-c="today">Go to today</a></div>${calFlyHtml()}`;
   } else if (flyMode === "ac") {
     f.innerHTML = `<div class="ac-h"><b>Notifications</b><a data-a="clear">Clear all</a></div><div class="ac-l">${notes.length ? notes.map((n, i) => `<div class="ac-n" data-i="${i}"${n.fn ? ' style="cursor:pointer"' : ""}><b>${esc(n.title)}</b>${n.body ? `<div>${esc(n.body)}</div>` : ""}<small>${new Date(n.time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</small></div>`).join("") : "<p>No new notifications</p>"}</div><div class="ac-q"><button data-a="theme">${getSettings().theme === "dark" ? "Light mode" : "Dark mode"}</button>${hasPw() && !GUEST ? '<button data-a="lock">Lock</button>' : ""}<button data-a="dnd">${getSettings().dnd ? "Turn on pop-ups" : "Do not disturb"}</button><button data-a="settings">All settings</button></div>`;
   } else if (flyMode === "net") {
@@ -5784,7 +5858,7 @@ async function vshEdit(root, os, id) {
   };
   const touch = () => { dirty = true; title(); check(); };
   const draw = () => {
-    list.innerHTML = d.lines.map((l, i) => { const cu = !PRE.includes(+l.delay); return `<div class="vr" data-i="${i}"><span class="vk">${i + 1}</span><input class="vn" placeholder="Name (just for you)" value="${esc(l.name || "")}"><div class="vcm"><div class="gh"></div><input class="vi" placeholder="Command" spellcheck="false" autocomplete="off" autocapitalize="off" value="${esc(l.cmd || "")}"><div class="vs"></div></div><div><select class="vd">${PRE.map(p => `<option value="${p}" ${!cu && +l.delay === p ? "selected" : ""}>${p ? p + " s" : "Instant"}</option>`).join("")}<option value="c" ${cu ? "selected" : ""}>Custom...</option></select><input class="vx" type="number" min="0" max="60" step="0.1" value="${+l.delay || 0}" style="${cu ? "" : "display:none"}"></div><button data-a="del" title="Delete line">✕</button></div>`; }).join("");
+    list.innerHTML = d.lines.map((l, i) => { const cu = !PRE.includes(+l.delay); return `<div class="vr" data-i="${i}"><span class="vk">${i + 1}</span><input class="vn" placeholder="Name (just for you)" value="${esc(l.name || "")}"><div class="vcm"><div class="gh"></div><input class="vi" placeholder="Command" spellcheck="false" autocomplete="off" autocapitalize="off" value="${esc(l.cmd || "")}"><div class="vs"></div></div><div><select class="vd">${PRE.map(p => `<option value="${p}" ${!cu && +l.delay === p ? "selected" : ""}>${p ? p + " s" : "Instant"}</option>`).join("")}<option value="c" ${cu ? "selected" : ""}>Custom...</option></select><input class="vx" type="number" min="0" max="60" step="0.1" value="${+l.delay || 0}" style="${cu ? "" : "display:none"}"></div><button data-a="del" title="Delete line">${ico("ui_x", 12, "o")}</button></div>`; }).join("");
     check();
   };
   const hint = (r, t) => {
@@ -6102,6 +6176,7 @@ async function updateOS(force) { // returns a message if it did NOT update
   if (!force && latest && latest === OS_VERSION) return 'Already up to date. Use "sys-upd force" to reinstall anyway.';
   const dirty = unsavedWins();
   if (dirty.length && await winDialog(unsavedMsg(dirty, "Update"), [["Update anyway", "y", "danger"], ["Cancel", false]]) !== "y") return "Update cancelled.";
+  try { save("langDirty", 3); } catch { /* the new version checks the languages at its first start anyway */ } // the languages update along with the OS: the new version does it when it starts, online
   sessionStorage.setItem("vos_restore", JSON.stringify(snapshotWins())); sessionStorage.setItem("vos_ok", "1"); // vos_ok: don't lock again
   // The new version runs in a fresh full-screen frame (a fresh page, so nothing clashes with this one), and the old frame is dropped on later updates.
   const nested = window.frameElement && window.frameElement.dataset.vosShell, host = nested ? window.parent : window;
@@ -6268,7 +6343,7 @@ Promise.all([Promise.race([bootWork().catch(() => false), new Promise(r => setTi
     if (ok) save("seeded", true);
   }
   renderIcons(); renderPins();
-  const upd = !!sessionStorage.getItem("vos_restore"); let resumed = upd; if (upd) restoreWins(); else resumed = reopenWins(); winsReady = true; winSaveSoon(); setTimeout(calRemind, 5000); setTimeout(histSweep, 8000); setInterval(calRemind, 30000); autoUpdate(false, upd); remindUpdates(); setTimeout(remindBackup, 4000); /* (a little later, so the lock screen is already up and the reminder waits for it) */ setTimeout(keepStartup, 6000); checkOsUpdate(); if (!resumed) runStartup(); // background; skipped when auto update is off
+  const upd = !!sessionStorage.getItem("vos_restore"); let resumed = upd; if (upd) restoreWins(); else resumed = reopenWins(); winsReady = true; winSaveSoon(); setTimeout(calRemind, 5000); setTimeout(histSweep, 8000); setInterval(calRemind, 30000); autoUpdate(false, upd); remindUpdates(); setTimeout(remindBackup, 4000); /* (a little later, so the lock screen is already up and the reminder waits for it) */ setTimeout(keepStartup, 6000); setTimeout(() => { langUpdate().catch(() => {}); }, 7000); checkOsUpdate(); if (!resumed) runStartup(); // background; skipped when auto update is off
   if (sessionStorage.getItem("vos_ok")) sessionStorage.removeItem("vos_ok"); else lockNow();
   $("#boot").classList.add("hide");
   setTimeout(() => $("#boot").remove(), 550);
